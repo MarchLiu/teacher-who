@@ -1,0 +1,21 @@
+# 开发用 PostgreSQL：docker compose up -d postgres
+# 仅为便利开发而提供；本机已装 PG 时可以不使用。
+services:
+  postgres:
+    image: postgres:17
+    environment:
+      POSTGRES_USER: teacher
+      POSTGRES_PASSWORD: teacher
+      POSTGRES_DB: teacher_who
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U teacher -d teacher_who"]
+      interval: 2s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  pgdata:

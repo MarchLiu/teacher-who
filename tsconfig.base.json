@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json.schemastore.org/tsconfig",
+  "compilerOptions": {
+    // ── 语言与模块目标 ──────────────────────────────────────────
+    // Node 22 已完全支持 ESM，统一用 ESM，避免 CJS/ESM 双轨混乱。
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "lib": ["ES2022"],
+
+    // ── 严格模式：本项目的硬性约定（见 AGENTS.md §5）──────────
+    // strict 打开后，所有「可能为 undefined」的值都必须显式处理，
+    // 编译器会替我们挡住一大类运行时错误。
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "noImplicitOverride": true,
+    "noFallthroughCasesInSwitch": true,
+
+    // ── 输出 ──────────────────────────────────────────────────
+    "declaration": true,
+    "declarationMap": true,
+    "sourceMap": true,
+    "outDir": "dist",
+
+    // ── 互操作与工具 ──────────────────────────────────────────
+    "esModuleInterop": true,
+    "forceConsistentCasingInFileNames": true,
+    "skipLibCheck": true,
+    "resolveJsonModule": true,
+    "isolatedModules": true
+  }
+}

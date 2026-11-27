@@ -1,0 +1,77 @@
+/**
+ * db/types.ts —— Kysely 的数据库类型地图。
+ *
+ * 为什么手写这张表而不是从数据库反向生成？
+ *   - Kysely 不是 ORM：它没有实体类、没有迁移同步魔法，
+ *     它只做一件事——让 SQL 的每个表名、列名、返回类型都在编译期可检查。
+ *   - 代价是我们要维护这份「表名 → 行类型」的映射。好消息是本项目 schema 小，
+ *     且手写一遍本身就是对数据模型的一次梳理。
+ *
+ * 几个关键类型技巧：
+ *   - Generated<T>：该列由数据库生成（自增 id、DEFAULT now() 时间戳）。
+ *     效果：SELECT 时类型为 T（一定有值）；INSERT 时该列可省略；
+ *     UPDATE 时不允许写。这正是 bigserial / default 列的语义。
+ *   - JSONB 列在 PG 驱动里以 unknown 回来，这里用 Record<string, unknown> 收敛；
+ *   - numeric/bigint 列 node-postgres 默认以 string 返回（避免精度丢失），
+ *     读取时注意用 Number() 转换（见 recompute.ts）。
+ */
+import type { Generated } from "kysely";
+
+export interface KnowledgePointTable {
+  id: Generated<number>;
+  key: string;
+  meta: Record<string, unknown>;
+  start: Generated<Date | null>;
+  end: Generated<Date | null>;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+}
+
+export interface KnowledgeEdgeTable {
+  graph_id: number;
+  src: number;
+  dst: number;
+  weight: Generated<string>; // numeric → node-postgres 返回字符串；DEFAULT 1 故可省略
+  meta: Record<string, unknown>;
+  start: Generated<Date | null>;
+  end: Generated<Date | null>;
+}
+
+export interface GraphTable {
+  id: Generated<number>;
+  key: string;
+  version: Generated<number>; // bigint；db 插件已配置 int8 → number 解析
+  meta: Generated<Record<string, unknown>>;
+}
+
+export interface QuestionTable {
+  id: Generated<number>;
+  key: string;
+  content: Generated<Record<string, unknown>>;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+}
+
+export interface QuestionKnowledgeTable {
+  question_id: number;
+  knowledge_id: number;
+  weight: Generated<string>;
+}
+
+export interface QuestionKnowledgeRelevanceTable {
+  question_id: number;
+  knowledge_id: number;
+  relevance: string;
+  computed_at: Generated<Date>;
+  graph_version: number;
+}
+
+/** Kysely 的数据库句柄类型：`Kysely<Database>` 之后所有 query builder 都有类型检查。 */
+export interface Database {
+  graph: GraphTable;
+  knowledge_point: KnowledgePointTable;
+  knowledge_edge: KnowledgeEdgeTable;
+  question: QuestionTable;
+  question_knowledge: QuestionKnowledgeTable;
+  question_knowledge_relevance: QuestionKnowledgeRelevanceTable;
+}

@@ -1,0 +1,27 @@
+{
+  "name": "teacher-who",
+  "version": "0.1.0",
+  "private": true,
+  "description": "胡老师项目：关注自主学习的游戏化应用（知识图谱 × 战棋式探索）",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "build": "pnpm -r run build",
+    "typecheck": "pnpm -r run typecheck",
+    "test": "pnpm -r run test",
+    "dev": "pnpm --filter @teacher/server run dev",
+    "migrate": "tsx db/migrations/migrate.ts",
+    "seed": "psql \"$DATABASE_URL\" -f db/migrations/seed.sql",
+    "db:up": "docker compose up -d postgres",
+    "db:down": "docker compose down"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.3",
+    "vitest": "^2.1.4",
+    "@types/node": "^22.9.0",
+    "pg": "^8.13.1",
+    "tsx": "^4.19.2"
+  }
+}

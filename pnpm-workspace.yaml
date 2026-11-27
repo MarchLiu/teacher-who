@@ -1,0 +1,11 @@
+packages:
+  - "apps/*"
+  - "packages/*"
+
+# esbuild 的 postinstall 仅做平台二进制自检（真正的二进制随
+# @esbuild/darwin-arm64 等可选依赖分发），脚本不跑不影响功能。
+# strictDepBuilds 是 pnpm v12 的严格模式：把「被忽略的构建脚本」当作安装错误，
+# 这里显式关闭并声明忽略 esbuild。
+strictDepBuilds: false
+ignoredBuiltDependencies:
+  - esbuild

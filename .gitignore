@@ -1,0 +1,11 @@
+node_modules/
+dist/
+.env
+exports/
+*.log
+.DS_Store
+coverage/
+# pnpm 沙箱环境下的本地 store（硬链接限制时退化为项目内存储）
+.pnpm-store/
+# DSH 目标管理工具的运行状态，不属于项目代码
+.cybernetics/
