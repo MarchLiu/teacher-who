@@ -285,4 +285,163 @@ describe.skipIf(!TEST_DATABASE_URL)("战斗 API 集成测试", () => {
     });
     expect((wrongResponse.json() as { correct: boolean }).correct).toBe(false);
   });
+
+  // ── 里程碑 5：错题本统计 + 重练销账 ────────────────────────────
+
+  it("错题本响应携带统计：总数/未解决/按知识点分布，且与列表同源一致", async () => {
+    // q1 在 kp-a 错两次后对一次（已解决）；q2 在 kp-a 错一次（未解决）。
+    await app.inject({ method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "B", knowledgeId: 1 } });
+    await app.inject({ method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "B", knowledgeId: 1 } });
+    await app.inject({ method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "A", knowledgeId: 1 } });
+    await app.inject({ method: "POST", url: "/api/students/1/answer", payload: { questionId: 2, answer: "1/4", knowledgeId: 1 } });
+
+    const response = await app.inject({ method: "GET", url: "/api/students/1/wrong-questions" });
+    const body = response.json() as {
+      entries: Array<{ unresolved: boolean }>;
+      stats: {
+        total: number;
+        unresolved: number;
+        resolved: number;
+        byKnowledge: Array<{ knowledgeId: number; unresolved: number; resolved: number; knowledgeName: string }>;
+      };
+    };
+    // q1 最近一次对 → 已解决；q2 错 → 未解决。共 2 条（按 (question,knowledge) 分组）。
+    expect(body.stats.total).toBe(2);
+    expect(body.stats.unresolved).toBe(1);
+    expect(body.stats.resolved).toBe(1);
+    // 同源一致：统计折叠必须与 entries 逐条相符。
+    expect(body.stats.total).toBe(body.entries.length);
+    expect(body.stats.unresolved).toBe(body.entries.filter((e) => e.unresolved).length);
+    expect(body.stats.byKnowledge).toHaveLength(1);
+    expect(body.stats.byKnowledge[0]).toMatchObject({ knowledgeId: 1, unresolved: 1, resolved: 1, knowledgeName: "知识点甲" });
+  });
+
+  it("多知识点过滤时统计只反映过滤切片", async () => {
+    await client.query("INSERT INTO question_knowledge (question_id, knowledge_id, weight) VALUES (1, 2, 0.5)");
+    await app.inject({ method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "B", knowledgeId: 1 } });
+    await app.inject({ method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "B", knowledgeId: 2 } });
+
+    const response = await app.inject({ method: "GET", url: "/api/students/1/wrong-questions?knowledgeId=2" });
+    const body = response.json() as {
+      entries: unknown[];
+      stats: { total: number; byKnowledge: Array<{ knowledgeId: number }> };
+    };
+    expect(body.stats.total).toBe(1);
+    expect(body.stats.total).toBe(body.entries.length);
+    expect(body.stats.byKnowledge[0]!.knowledgeId).toBe(2);
+  });
+
+  it("重练答对：判分正确、销账（unresolved → 已解决）、不推进 build_level", async () => {
+    // 先答错进错题本。
+    await app.inject({ method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "B", knowledgeId: 1 } });
+
+    const review = await app.inject({
+      method: "POST",
+      url: "/api/students/1/wrong-questions/review",
+      payload: { questionId: 1, knowledgeId: 1, answer: "a" }, // 小写也判对（复用同一判分逻辑）
+    });
+    expect(review.statusCode).toBe(200);
+    const body = review.json() as {
+      correct: boolean;
+      resolved: boolean;
+      buildLevelAdvanced: boolean;
+      correctAnswer: string;
+      analysis: string;
+      knowledgeId: number;
+    };
+    expect(body.correct).toBe(true);
+    expect(body.resolved).toBe(true);
+    expect(body.buildLevelAdvanced).toBe(false); // 最小实现：重练不加建设度（待确认）
+    expect(body.correctAnswer).toBe("A");
+    expect(body.analysis).toBe("显然");
+    expect(body.knowledgeId).toBe(1);
+
+    // 销账：错题本里该题变已解决。
+    const wrong = await app.inject({ method: "GET", url: "/api/students/1/wrong-questions" });
+    const entries = (wrong.json() as { entries: Array<{ questionId: number; unresolved: boolean }> }).entries;
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({ questionId: 1, unresolved: false });
+
+    // 不推进建设度的铁证：student_exploration 里 build_level 仍是 0、状态仍是 explored
+    //（beforeEach 种子行本身存在；关键是答错与重练答对都没有推进它——
+    // 若重练误加建设度，这里会变成 1/developing）。
+    const exploration = await client.query<{ build_level: number; state: string }>(
+      "SELECT build_level, state FROM student_exploration WHERE student_id = 1 AND knowledge_id = 1",
+    );
+    expect(exploration.rows[0]).toEqual({ build_level: 0, state: "explored" });
+  });
+
+  it("重练答错：仍在错题本（未解决），错误次数累计", async () => {
+    await app.inject({ method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "B", knowledgeId: 1 } });
+
+    const review = await app.inject({
+      method: "POST",
+      url: "/api/students/1/wrong-questions/review",
+      payload: { questionId: 1, knowledgeId: 1, answer: "B" },
+    });
+    const body = review.json() as { correct: boolean; resolved: boolean };
+    expect(body.correct).toBe(false);
+    expect(body.resolved).toBe(false);
+
+    const wrong = await app.inject({ method: "GET", url: "/api/students/1/wrong-questions" });
+    const entries = (wrong.json() as { entries: Array<{ unresolved: boolean; wrongCount: number }> }).entries;
+    expect(entries[0]!.unresolved).toBe(true);
+    expect(entries[0]!.wrongCount).toBe(2); // 首次答错 + 重练再错
+  });
+
+  it("重练完整闭环：错→重练错→重练对→销账→再答错回到未解决", async () => {
+    const post = (answer: string) =>
+      app.inject({ method: "POST", url: "/api/students/1/wrong-questions/review", payload: { questionId: 1, knowledgeId: 1, answer } });
+
+    await app.inject({ method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "B", knowledgeId: 1 } });
+    await post("B"); // 重练又错
+    await post("A"); // 重练答对 → 销账
+
+    let entries = ((await app.inject({ method: "GET", url: "/api/students/1/wrong-questions" })).json() as {
+      entries: Array<{ unresolved: boolean; wrongCount: number }>;
+    }).entries;
+    expect(entries[0]!.unresolved).toBe(false);
+    expect(entries[0]!.wrongCount).toBe(2); // 累计错误历史保留
+
+    await app.inject({ method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "B", knowledgeId: 1 } });
+    entries = ((await app.inject({ method: "GET", url: "/api/students/1/wrong-questions" })).json() as {
+      entries: Array<{ unresolved: boolean }>;
+    }).entries;
+    expect(entries[0]!.unresolved).toBe(true);
+  });
+
+  it("重练校验：习题与知识点无关联 404；学生/习题不存在 404；空答案判错", async () => {
+    const badKnowledge = await app.inject({
+      method: "POST",
+      url: "/api/students/1/wrong-questions/review",
+      payload: { questionId: 1, knowledgeId: 2, answer: "A" }, // q1 未关联 kp-b
+    });
+    expect(badKnowledge.statusCode).toBe(404);
+
+    expect(
+      (await app.inject({ method: "POST", url: "/api/students/999/wrong-questions/review", payload: { questionId: 1, knowledgeId: 1, answer: "A" } }))
+        .statusCode,
+    ).toBe(404);
+    expect(
+      (await app.inject({ method: "POST", url: "/api/students/1/wrong-questions/review", payload: { questionId: 999, knowledgeId: 1, answer: "A" } }))
+        .statusCode,
+    ).toBe(404);
+
+    const empty = await app.inject({
+      method: "POST",
+      url: "/api/students/1/wrong-questions/review",
+      payload: { questionId: 1, knowledgeId: 1, answer: "   " },
+    });
+    expect((empty.json() as { correct: boolean }).correct).toBe(false);
+  });
+
+  it("作答事实落库：重练也走 append-only 事实表（派生唯一事实源）", async () => {
+    await app.inject({ method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "B", knowledgeId: 1 } });
+    await app.inject({ method: "POST", url: "/api/students/1/wrong-questions/review", payload: { questionId: 1, knowledgeId: 1, answer: "A" } });
+
+    const rows = await client.query<{ correct: boolean }>(
+      "SELECT correct FROM student_answer WHERE student_id = 1 AND question_id = 1 ORDER BY answered_at, id",
+    );
+    expect(rows.rows).toEqual([{ correct: false }, { correct: true }]);
+  });
 });

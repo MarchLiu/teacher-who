@@ -38,10 +38,18 @@ export function NodeDetailPanel() {
   const exploreNode = useMapStore((state) => state.exploreNode);
   const clearExploreError = useMapStore((state) => state.clearExploreError);
   const startBattle = useMapStore((state) => state.startBattle);
+  const openWrongBookForKnowledge = useMapStore((state) => state.openWrongBookForKnowledge);
+  // 本知识点的错题数（局部错题本徽标）——全局错题本在首载时已拉取，
+  // 这里只做纯前端计数，不为每个节点详情发请求。
+  const wrongEntries = useMapStore((state) => state.wrongBook.entries);
 
   if (selectedId === null) return null;
   const node = nodes.find((n) => n.id === selectedId);
   if (!node) return null;
+
+  const localWrongCount = wrongEntries.filter(
+    (entry) => entry.knowledgeId === selectedId && entry.unresolved,
+  ).length;
 
   const isFog = node.state === "unexplored";
   const canExplore = node.state === "explorable";
@@ -135,6 +143,16 @@ export function NodeDetailPanel() {
             做习题相当于采集/战斗：答对推进建设度（答对 +1，上限 5 级，待确认），答错录入错题本。
           </p>
         </>
+      )}
+
+      {!isFog && localWrongCount > 0 && (
+        <button
+          type="button"
+          className="wrongbook-link"
+          onClick={() => openWrongBookForKnowledge(selectedId)}
+        >
+          📕 本知识点错题 {localWrongCount} 道 →
+        </button>
       )}
 
       {exploreError && (

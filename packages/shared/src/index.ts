@@ -273,11 +273,65 @@ export const wrongQuestionEntrySchema = z.object({
 });
 export type WrongQuestionEntry = z.infer<typeof wrongQuestionEntrySchema>;
 
+/** 错题本统计：总数/未解决数 + 按知识点分布（用于前端分组展示与徽标）。 */
+export const wrongQuestionKnowledgeStatSchema = z.object({
+  knowledgeId: z.number().int().positive(),
+  knowledgeKey: z.string(),
+  knowledgeName: z.string(),
+  /** 未解决数（最近一次作答仍为错）。 */
+  unresolved: z.number().int().min(0),
+  /** 已解决数（曾答错但最近一次已答对）。 */
+  resolved: z.number().int().min(0),
+});
+export type WrongQuestionKnowledgeStat = z.infer<typeof wrongQuestionKnowledgeStatSchema>;
+
+export const wrongQuestionStatsSchema = z.object({
+  /** 错题本条目总数（含已解决）。 */
+  total: z.number().int().min(0),
+  /** 未解决总数。 */
+  unresolved: z.number().int().min(0),
+  /** 已解决总数。 */
+  resolved: z.number().int().min(0),
+  /** 按知识点分布（按未解决数降序、知识点 id 升序）。 */
+  byKnowledge: z.array(wrongQuestionKnowledgeStatSchema),
+});
+export type WrongQuestionStats = z.infer<typeof wrongQuestionStatsSchema>;
+
 export const wrongQuestionsResultSchema = z.object({
   studentId: z.number().int().positive(),
   entries: z.array(wrongQuestionEntrySchema),
+  /** 统计跟随列表一次下发——分组/徽标不需要第二轮请求。 */
+  stats: wrongQuestionStatsSchema,
 });
 export type WrongQuestionsResult = z.infer<typeof wrongQuestionsResultSchema>;
+
+/**
+ * POST /api/students/:id/wrong-questions/review 的输入。
+ * 错题重练：判分逻辑与 POST /answer 相同；knowledgeId 必须提供——
+ * 重练是针对「某知识点语境下的某道错题」的精准挑战，没有语境就无法销账。
+ */
+export const reviewInputSchema = z.object({
+  questionId: z.number().int().positive(),
+  knowledgeId: z.number().int().positive(),
+  answer: z.string().max(200),
+});
+export type ReviewInput = z.infer<typeof reviewInputSchema>;
+
+export const reviewResultSchema = z.object({
+  correct: z.boolean(),
+  correctAnswer: z.string(),
+  analysis: z.string(),
+  knowledgeId: z.number().int().positive(),
+  /** 答对即销账（resolved=true）；答错仍在错题本。 */
+  resolved: z.boolean(),
+  /**
+   * 待确认：重练答对是否推进 build_level？
+   * 最小实现固定为 false（不推进、防止刷分），教师可能希望重练也有奖励——
+   * 规则冻结后此字段才有意义，现在保留占位让前端能感知「这次答对没加建设度」。
+   */
+  buildLevelAdvanced: z.boolean(),
+});
+export type ReviewResult = z.infer<typeof reviewResultSchema>;
 
 // 游戏层 ↔ UI 层事件契约（见 game-events.ts 顶部说明）。
 export * from "./game-events.js";

@@ -66,12 +66,14 @@ export function BattleOverlay() {
     <div className="battle-overlay" role="dialog" aria-label="战斗答题">
       <div className="battle-overlay__topbar">
         <div>
-          <p className="battle-overlay__eyebrow">⚔️ 战斗 · {knowledgeName}</p>
+          <p className="battle-overlay__eyebrow">
+            {battle.mode === "review" ? "📕 错题重练" : "⚔️ 战斗"} · {knowledgeName}
+          </p>
           <p className="battle-overlay__score">
             第 {battle.currentIndex + 1} / {battle.questions.length} 题 · 战绩 {battle.correctCount}/{battle.answeredCount}
           </p>
         </div>
-        <button type="button" className="icon-button" onClick={closeBattle} aria-label="结束战斗">
+        <button type="button" className="icon-button" onClick={closeBattle} aria-label={battle.mode === "review" ? "结束重练" : "结束战斗"}>
           ×
         </button>
       </div>
@@ -147,15 +149,44 @@ export function BattleOverlay() {
           {battle.phase === "feedback" && battle.lastResult && (
             <div className={`battle-feedback ${battle.lastResult.correct ? "battle-feedback--correct" : "battle-feedback--wrong"}`}>
               <p className="battle-feedback__verdict">
-                {battle.lastResult.correct
-                  ? `✅ 战斗胜利！建设度 ${battle.lastResult.buildLevel}/${battle.lastResult.buildLevelCap}`
-                  : "❌ 战斗失利——本题已录入错题本"}
+                {battle.mode === "review"
+                  ? battle.lastResult.correct
+                    ? "🎉 重练成功——本题已销账！"
+                    : "❌ 仍留在错题本——再看看解析，稍后重试"
+                  : battle.lastResult.correct
+                    ? `✅ 战斗胜利！建设度 ${battle.lastResult.buildLevel}/${battle.lastResult.buildLevelCap}`
+                    : "❌ 战斗失利——本题已录入错题本"}
               </p>
+              {battle.mode === "review" && battle.lastResult.correct && (
+                <p className="battle-feedback__review-note">重练答对不增加建设度（规则待确认）</p>
+              )}
               <p className="battle-feedback__answer">参考答案：{battle.lastResult.correctAnswer}</p>
               <p className="battle-feedback__analysis">{battle.lastResult.analysis}</p>
-              <button type="button" className="primary-button" onClick={nextBattleQuestion}>
-                {battle.currentIndex + 1 < battle.questions.length ? "下一题 →" : "再来一轮 →"}
-              </button>
+              {battle.mode === "review" ? (
+                <div className="battle-feedback__actions">
+                  {!battle.lastResult.correct && (
+                    // 重练答错允许原地再试（单题会话里 nextBattleQuestion 循环回本题）。
+                    <button type="button" className="primary-button" onClick={nextBattleQuestion}>
+                      再试一次
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="primary-button"
+                    onClick={() => {
+                      closeBattle();
+                      // 回到错题本看最新列表（销账回写已在 store 本地完成）。
+                      useMapStore.getState().openWrongBook();
+                    }}
+                  >
+                    返回错题本
+                  </button>
+                </div>
+              ) : (
+                <button type="button" className="primary-button" onClick={nextBattleQuestion}>
+                  {battle.currentIndex + 1 < battle.questions.length ? "下一题 →" : "再来一轮 →"}
+                </button>
+              )}
             </div>
           )}
         </div>

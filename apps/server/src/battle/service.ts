@@ -33,7 +33,9 @@ import type {
   AnswerResult,
   BattleQuestion,
   QuestionContent,
+  ReviewResult,
   WrongQuestionEntry,
+  WrongQuestionStats,
 } from "@teacher/shared";
 
 /** 建设度上限（待确认：数值规则未冻结，最小实现取 5 级）。 */
@@ -329,4 +331,118 @@ export async function listWrongQuestions(
       } satisfies WrongQuestionEntry;
     })
     .sort((a, b) => b.lastAnsweredAt.localeCompare(a.lastAnsweredAt));
+}
+
+/**
+ * 错题本统计（从已派生的 entries 汇总——不再发第二轮 SQL）。
+ *
+ * 为什么从 entries 派生而不是独立聚合查询？
+ *   统计必须与列表严格同源：如果各查各的，并发写入的窗口里会出现
+ *   「列表 5 条但统计说 4 条」的不一致。入口查询本来就是一次聚合，
+ *   统计只是它的纯函数折叠，零额外数据库成本。
+ */
+export function summarizeWrongQuestions(entries: WrongQuestionEntry[]): WrongQuestionStats {
+  const byKnowledgeMap = new Map<number, { knowledgeKey: string; knowledgeName: string; unresolved: number; resolved: number }>();
+  let unresolved = 0;
+  let resolved = 0;
+  for (const entry of entries) {
+    const bucket = byKnowledgeMap.get(entry.knowledgeId) ?? {
+      knowledgeKey: entry.knowledgeKey,
+      knowledgeName: entry.knowledgeName,
+      unresolved: 0,
+      resolved: 0,
+    };
+    if (entry.unresolved) {
+      bucket.unresolved += 1;
+      unresolved += 1;
+    } else {
+      bucket.resolved += 1;
+      resolved += 1;
+    }
+    byKnowledgeMap.set(entry.knowledgeId, bucket);
+  }
+  return {
+    total: entries.length,
+    unresolved,
+    resolved,
+    byKnowledge: [...byKnowledgeMap.entries()]
+      .map(([knowledgeId, bucket]) => ({ knowledgeId, ...bucket }))
+      // 未解决数降序（最需要关注的排最前），并列按 id 升序保稳定。
+      .sort((a, b) => b.unresolved - a.unresolved || a.knowledgeId - b.knowledgeId),
+  };
+}
+
+/**
+ * 错题重练判分（里程碑 5）。
+ *
+ * 与 submitAnswer 的差异（为什么不能简单复用）：
+ *   1. 答对不推进 build_level——重练是对既有错题的补偿练习，
+ *      若也加建设度，学生可以对同一道题反复刷分（答错→重练答对→再答错…）。
+ *      待确认：教师可能希望重练也有奖励；规则冻结前走防刷的最小实现，
+ *      本注释即标注点。
+ *   2. 必须显式带 knowledgeId——销账粒度是 (question, knowledge) 语境，
+ *      错题本条目本身就带这个语境，重练必须原样打回去才能精准销账。
+ *   3. 不要求该题当前处于未解决状态——已解决的题也允许再练（巩固），
+ *      只是结果里 resolved 如实反映最新状态。
+ *
+ * 事实记录仍然进 student_answer（append-only）——销账是派生查询的自然结果：
+ * 最近一次作答变对，unresolved 即翻转为 false。这就是「不建物化表」的红利：
+ * 销账不需要任何额外的状态机写入。
+ */
+export async function reviewWrongQuestion(
+  db: Kysely<Database>,
+  studentId: number,
+  input: { questionId: number; knowledgeId: number; answer: string },
+): Promise<ReviewResult> {
+  return db.transaction().execute(async (trx) => {
+    const student = await trx
+      .selectFrom("student")
+      .select("id")
+      .where("id", "=", studentId)
+      .executeTakeFirst();
+    if (!student) throw new BattleError("STUDENT_NOT_FOUND", "学生不存在");
+
+    const question = await trx
+      .selectFrom("question")
+      .select(["id", "content"])
+      .where("id", "=", input.questionId)
+      .executeTakeFirst();
+    if (!question) throw new BattleError("QUESTION_NOT_FOUND", "习题不存在");
+    const content = question.content as unknown as QuestionContent;
+
+    // 语境校验与 submitAnswer 同规则：习题必须与指定知识点有直接关联。
+    const links = await trx
+      .selectFrom("question_knowledge")
+      .select(["knowledge_id", "weight"])
+      .where("question_id", "=", input.questionId)
+      .execute();
+    if (links.length === 0) {
+      throw new BattleError("QUESTION_NOT_LINKED", "该习题未关联任何知识点，无法作答");
+    }
+    if (!links.some((link) => link.knowledge_id === input.knowledgeId)) {
+      throw new BattleError("KNOWLEDGE_NOT_FOUND", "该习题与指定知识点无关联");
+    }
+
+    const correct = gradeAnswer(content, input.answer);
+    await trx
+      .insertInto("student_answer")
+      .values({
+        student_id: studentId,
+        question_id: input.questionId,
+        knowledge_id: input.knowledgeId,
+        correct,
+        answer_text: input.answer,
+      })
+      .execute();
+
+    return {
+      correct,
+      correctAnswer: content.answer,
+      analysis: content.analysis,
+      knowledgeId: input.knowledgeId,
+      resolved: correct,
+      // 待确认：重练答对不推进建设度（防刷分，见函数头注释）。
+      buildLevelAdvanced: false,
+    };
+  });
 }

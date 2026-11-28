@@ -12,8 +12,15 @@
 import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
 import { z } from "zod";
-import { answerInputSchema } from "@teacher/shared";
-import { BattleError, listQuestionsForKnowledge, listWrongQuestions, submitAnswer } from "../battle/service.js";
+import { answerInputSchema, reviewInputSchema } from "@teacher/shared";
+import {
+  BattleError,
+  listQuestionsForKnowledge,
+  listWrongQuestions,
+  reviewWrongQuestion,
+  submitAnswer,
+  summarizeWrongQuestions,
+} from "../battle/service.js";
 
 const studentParamsSchema = z.object({ id: z.coerce.number().int().positive() });
 const knowledgeParamsSchema = z.object({
@@ -99,7 +106,26 @@ export async function battleRoutes(fastify: FastifyInstance): Promise<void> {
         return reply.code(404).send({ error: { code: "STUDENT_NOT_FOUND", message: "学生不存在" } });
       }
       const entries = await listWrongQuestions(fastify.db, request.params.id, request.query.knowledgeId);
-      return { studentId: request.params.id, entries };
+      // 统计与列表同源派生（summarizeWrongQuestions 是纯折叠，见 service 注释）。
+      // 注意：按知识点过滤时统计也只反映该过滤切片——前端全局徽标用无过滤的请求。
+      return { studentId: request.params.id, entries, stats: summarizeWrongQuestions(entries) };
+    },
+  );
+
+  // 错题重练：判分逻辑与 /answer 相同，但答对只销账、不推进 build_level
+  // （防刷分——待确认：教师可能希望重练也有奖励，见 service.ts 函数头注释）。
+  app.post(
+    "/api/students/:id/wrong-questions/review",
+    { schema: { params: studentParamsSchema, body: reviewInputSchema } },
+    async (request, reply) => {
+      try {
+        return await reviewWrongQuestion(fastify.db, request.params.id, request.body);
+      } catch (err) {
+        if (err instanceof BattleError) {
+          return reply.code(battleErrorStatus(err)).send({ error: { code: err.code, message: err.message } });
+        }
+        throw err;
+      }
     },
   );
 }

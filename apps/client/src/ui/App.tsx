@@ -12,16 +12,21 @@ import { GameCanvas } from "../game/GameCanvas";
 import { bindGameBridgeToStore } from "./bindGameBridge";
 import { BattleOverlay } from "./BattleOverlay";
 import { NodeDetailPanel } from "./NodeDetailPanel";
+import { WrongBookPanel } from "./WrongBookPanel";
 import { useMapStore } from "./store";
 
 export function App() {
   const status = useMapStore((state) => state.status);
   const error = useMapStore((state) => state.error);
   const nodes = useMapStore((state) => state.nodes);
+  const wrongStats = useMapStore((state) => state.wrongBook.stats);
+  const openWrongBook = useMapStore((state) => state.openWrongBook);
 
   useEffect(() => {
     // 页面首次进入即加载 demo 学生的个人地图。
     void useMapStore.getState().loadMap();
+    // 错题本同步首载：详情面板的「本知识点错题 N 道」与入口徽标都依赖它。
+    void useMapStore.getState().loadWrongBook();
   }, []);
 
   useEffect(() => {
@@ -47,8 +52,13 @@ export function App() {
       <div className={`status-pill status-pill--${status}`} role="status">
         {statusText}
       </div>
+      <button type="button" className="wrongbook-entry" onClick={openWrongBook} aria-label="打开错题本">
+        📕 错题本
+        {wrongStats && wrongStats.unresolved > 0 && <span className="wrongbook-entry__badge">{wrongStats.unresolved}</span>}
+      </button>
       <div className="gesture-hint">拖拽平移 · 滚轮/双指缩放 · 点击发光节点开始探索</div>
       <NodeDetailPanel />
+      <WrongBookPanel />
       <BattleOverlay />
     </main>
   );

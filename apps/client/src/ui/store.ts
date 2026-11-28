@@ -19,12 +19,16 @@ import {
   answerResultSchema,
   exploreResultSchema,
   knowledgeQuestionsResultSchema,
+  reviewResultSchema,
   studentMapSchema,
+  wrongQuestionsResultSchema,
   type AnswerResult,
   type BattleQuestion,
   type ExplorationState,
   type KnowledgeEdge,
   type StudentMapNode,
+  type WrongQuestionEntry,
+  type WrongQuestionStats,
 } from "@teacher/shared";
 
 export type MapLoadStatus = "idle" | "loading" | "success" | "error";
@@ -40,6 +44,13 @@ export type MapLoadStatus = "idle" | "loading" | "success" | "error";
  */
 export interface BattleState {
   knowledgeId: number | null;
+  /**
+   * 战斗模式：
+   *   battle 常规战斗——POST /answer，答对推进建设度；
+   *   review  错题重练——POST /wrong-questions/review，答对只销账不加建设度
+   *           （待确认：教师可能希望重练也有奖励，见 server battle/service.ts）。
+   */
+  mode: "battle" | "review";
   phase: "idle" | "loading" | "answering" | "feedback" | "error";
   questions: BattleQuestion[];
   currentIndex: number;
@@ -48,6 +59,24 @@ export interface BattleState {
   /** 本次战斗的战果统计（结束时展示）。 */
   correctCount: number;
   answeredCount: number;
+  error: string | null;
+}
+
+/**
+ * 错题本状态（里程碑 5）。
+ *   entries/stats 由 GET /wrong-questions 一次下发（统计与列表同源，见服务端注释）；
+ *   panelOpen 控制全局错题本面板开合；
+ *   expanded 记录展开的题目（questionId:knowledgeId 复合键——同一题可在不同
+ *   知识点语境下各有一条错题记录）。
+ */
+export interface WrongBookState {
+  status: MapLoadStatus;
+  entries: WrongQuestionEntry[];
+  stats: WrongQuestionStats | null;
+  panelOpen: boolean;
+  /** 知识点局部视图过滤（spec：知识点局部错题本）；null = 全局视图。 */
+  filterKnowledgeId: number | null;
+  expanded: string[];
   error: string | null;
 }
 
@@ -66,6 +95,7 @@ export interface StudentMapState {
   status: MapLoadStatus;
   error: string | null;
   battle: BattleState;
+  wrongBook: WrongBookState;
   loadMap: () => Promise<void>;
   selectNode: (id: number | null) => void;
   clearSelection: () => void;
@@ -75,6 +105,15 @@ export interface StudentMapState {
   submitBattleAnswer: (answer: string) => Promise<AnswerResult | null>;
   nextBattleQuestion: () => void;
   closeBattle: () => void;
+  loadWrongBook: () => Promise<void>;
+  openWrongBook: () => void;
+  /** 从知识点详情面板进入：只看该知识点的局部错题（spec 局部错题本）。 */
+  openWrongBookForKnowledge: (knowledgeId: number) => void;
+  clearWrongBookFilter: () => void;
+  closeWrongBook: () => void;
+  toggleWrongEntry: (compositeKey: string) => void;
+  /** 错题重练：以单题战斗形式发起（复用答题 UI），答对即销账。 */
+  startReview: (questionId: number, knowledgeId: number) => boolean;
   reset: () => void;
 }
 
@@ -83,12 +122,23 @@ export const DEMO_STUDENT_ID = 1;
 
 const initialBattle: BattleState = {
   knowledgeId: null,
+  mode: "battle",
   phase: "idle",
   questions: [],
   currentIndex: 0,
   lastResult: null,
   correctCount: 0,
   answeredCount: 0,
+  error: null,
+};
+
+const initialWrongBook: WrongBookState = {
+  status: "idle",
+  entries: [],
+  stats: null,
+  panelOpen: false,
+  filterKnowledgeId: null,
+  expanded: [],
   error: null,
 };
 
@@ -101,6 +151,7 @@ const initialState = {
   status: "idle" as MapLoadStatus,
   error: null as string | null,
   battle: { ...initialBattle },
+  wrongBook: { ...initialWrongBook },
 };
 
 async function fetchJson(url: string, init?: RequestInit): Promise<unknown> {
@@ -123,6 +174,45 @@ async function fetchJson(url: string, init?: RequestInit): Promise<unknown> {
 /** 查询单个节点的探索状态；节点不存在时按迷雾处理。 */
 export function nodeStateOf(nodes: StudentMapNode[], id: number): ExplorationState {
   return nodes.find((n) => n.id === id)?.state ?? "unexplored";
+}
+
+/**
+ * 从 entries 纯函数折叠统计——与服务端 summarizeWrongQuestions 同规则。
+ * 客户端在销账回写后用它保持「统计与列表同源」，不必等下一次全量拉取。
+ */
+export function foldWrongEntries(entries: WrongQuestionEntry[]): WrongQuestionStats {
+  const byKnowledgeMap = new Map<number, { knowledgeKey: string; knowledgeName: string; unresolved: number; resolved: number }>();
+  let unresolved = 0;
+  let resolved = 0;
+  for (const entry of entries) {
+    const bucket = byKnowledgeMap.get(entry.knowledgeId) ?? {
+      knowledgeKey: entry.knowledgeKey,
+      knowledgeName: entry.knowledgeName,
+      unresolved: 0,
+      resolved: 0,
+    };
+    if (entry.unresolved) {
+      bucket.unresolved += 1;
+      unresolved += 1;
+    } else {
+      bucket.resolved += 1;
+      resolved += 1;
+    }
+    byKnowledgeMap.set(entry.knowledgeId, bucket);
+  }
+  return {
+    total: entries.length,
+    unresolved,
+    resolved,
+    byKnowledge: [...byKnowledgeMap.entries()]
+      .map(([knowledgeId, bucket]) => ({ knowledgeId, ...bucket }))
+      .sort((a, b) => b.unresolved - a.unresolved || a.knowledgeId - b.knowledgeId),
+  };
+}
+
+/** 错题条目的复合键：同一题可在不同知识点语境下各有记录。 */
+export function wrongEntryKey(entry: Pick<WrongQuestionEntry, "questionId" | "knowledgeId">): string {
+  return `${entry.questionId}:${entry.knowledgeId}`;
 }
 
 /**
@@ -225,7 +315,7 @@ export function createMapStore() {
      */
     async startBattle(knowledgeId) {
       if (get().battle.phase === "loading") return false;
-      set({ battle: { ...initialBattle, knowledgeId, phase: "loading" } });
+      set({ battle: { ...initialBattle, mode: "battle", knowledgeId, phase: "loading" } });
       try {
         const payload = await fetchJson(`/api/students/${get().studentId}/knowledge/${knowledgeId}/questions`);
         const result = knowledgeQuestionsResultSchema.parse(payload);
@@ -264,27 +354,69 @@ export function createMapStore() {
       const question = battle.questions[battle.currentIndex];
       if (!question || battle.knowledgeId === null) return null;
 
+      const isReview = battle.mode === "review";
       try {
-        const payload = await fetchJson(`/api/students/${get().studentId}/answer`, {
-          method: "POST",
-          headers: { "content-type": "application/json" },
-          body: JSON.stringify({
-            questionId: question.questionId,
-            answer,
-            knowledgeId: battle.knowledgeId,
-          }),
-        });
-        const result = answerResultSchema.parse(payload);
+        // 重练与常规战斗分流：端点不同、副作用不同（重练答对只销账不加建设度）。
+        const payload = await fetchJson(
+          isReview
+            ? `/api/students/${get().studentId}/wrong-questions/review`
+            : `/api/students/${get().studentId}/answer`,
+          {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({
+              questionId: question.questionId,
+              answer,
+              knowledgeId: battle.knowledgeId,
+            }),
+          },
+        );
 
-        // 建设度回写地图节点：答对时 buildLevel/state 以服务端真源为准。
-        if (result.correct) {
-          set({
-            nodes: get().nodes.map((node) =>
-              node.id === result.knowledgeId
-                ? { ...node, buildLevel: result.buildLevel, state: result.state }
-                : node,
-            ),
-          });
+        // 两个端点的响应字段是超集关系：review 多 resolved/buildLevelAdvanced，
+        // answer 多 buildLevel/state。统一收敛到 AnswerResult 形状驱动 feedback UI，
+        // 重练的建设度字段填当前节点值（不变——这正是「不加建设度」的语义）。
+        let result: AnswerResult;
+        if (isReview) {
+          const review = reviewResultSchema.parse(payload);
+          const node = get().nodes.find((n) => n.id === review.knowledgeId);
+          result = {
+            correct: review.correct,
+            correctAnswer: review.correctAnswer,
+            analysis: review.analysis,
+            knowledgeId: review.knowledgeId,
+            buildLevel: node?.buildLevel ?? 0,
+            buildLevelCap: 5,
+            state: node?.state ?? "unexplored",
+            recordedToWrongBook: !review.correct,
+          };
+          // 销账回写：答对时本知识点语境的该题条目立即标记已解决——
+          // 统计同步折叠（与服务端 summarizeWrongQuestions 同规则，保持同源一致）。
+          if (review.correct) {
+            const entries = get().wrongBook.entries.map((entry) =>
+              entry.questionId === question.questionId && entry.knowledgeId === review.knowledgeId
+                ? { ...entry, unresolved: false }
+                : entry,
+            );
+            set({
+              wrongBook: {
+                ...get().wrongBook,
+                entries,
+                stats: foldWrongEntries(entries),
+              },
+            });
+          }
+        } else {
+          result = answerResultSchema.parse(payload);
+          // 建设度回写地图节点：答对时 buildLevel/state 以服务端真源为准。
+          if (result.correct) {
+            set({
+              nodes: get().nodes.map((node) =>
+                node.id === result.knowledgeId
+                  ? { ...node, buildLevel: result.buildLevel, state: result.state }
+                  : node,
+              ),
+            });
+          }
         }
 
         set({
@@ -318,7 +450,101 @@ export function createMapStore() {
     },
 
     closeBattle() {
-      if (get().battle.phase !== "idle") set({ battle: { ...initialBattle } });
+      if (get().battle.phase === "idle") return;
+      const answered = get().battle.answeredCount;
+      const mode = get().battle.mode;
+      set({ battle: { ...initialBattle } });
+      // 常规战斗的作答会改变错题派生（答错新增、重练外的答对也可能销账）；
+      // 重练模式的销账已在 submitBattleAnswer 本地回写，不重复拉取。
+      if (answered > 0 && mode === "battle") void get().loadWrongBook();
+    },
+
+    /** 拉取全局错题本（统计随列表一次下发）。知识点局部视图由面板前端过滤。 */
+    async loadWrongBook() {
+      set({ wrongBook: { ...get().wrongBook, status: "loading", error: null } });
+      try {
+        const payload = await fetchJson(`/api/students/${get().studentId}/wrong-questions`);
+        const result = wrongQuestionsResultSchema.parse(payload);
+        set({
+          wrongBook: { ...get().wrongBook, entries: result.entries, stats: result.stats, status: "success", error: null },
+        });
+      } catch (error) {
+        set({
+          wrongBook: {
+            ...get().wrongBook,
+            status: "error",
+            error: error instanceof Error ? error.message : "加载错题本失败",
+          },
+        });
+      }
+    },
+
+    openWrongBook() {
+      set({ wrongBook: { ...get().wrongBook, panelOpen: true, filterKnowledgeId: null } });
+      // 每次打开都刷新——错题本是派生数据，战斗/重练在别的入口也会改变它。
+      void get().loadWrongBook();
+    },
+
+    openWrongBookForKnowledge(knowledgeId) {
+      set({ wrongBook: { ...get().wrongBook, panelOpen: true, filterKnowledgeId: knowledgeId } });
+      void get().loadWrongBook();
+    },
+
+    clearWrongBookFilter() {
+      if (get().wrongBook.filterKnowledgeId !== null) {
+        set({ wrongBook: { ...get().wrongBook, filterKnowledgeId: null } });
+      }
+    },
+
+    closeWrongBook() {
+      set({ wrongBook: { ...get().wrongBook, panelOpen: false } });
+    },
+
+    toggleWrongEntry(compositeKey) {
+      const expanded = get().wrongBook.expanded;
+      set({
+        wrongBook: {
+          ...get().wrongBook,
+          expanded: expanded.includes(compositeKey)
+            ? expanded.filter((key) => key !== compositeKey)
+            : [...expanded, compositeKey],
+        },
+      });
+    },
+
+    /**
+     * 发起错题重练：单题战斗（复用 BattleOverlay 答题交互）。
+     * 题目素材直接取错题本条目（学生本来就能在错题本看到解析，无保密问题），
+     * 但 strip 掉答案/解析以复用出题形状。
+     * 返回 false 表示没找到对应错题条目（调用方不应发生）。
+     */
+    startReview(questionId, knowledgeId) {
+      if (get().battle.phase !== "idle") return false;
+      const entry = get().wrongBook.entries.find(
+        (candidate) => candidate.questionId === questionId && candidate.knowledgeId === knowledgeId,
+      );
+      if (!entry) return false;
+      const { answer: _answer, analysis: _analysis, ...publicContent } = entry.content;
+      set({
+        battle: {
+          ...initialBattle,
+          mode: "review",
+          knowledgeId,
+          phase: "answering",
+          questions: [
+            {
+              questionId,
+              key: entry.key,
+              content: publicContent,
+              relevance: 1,
+              relevanceSource: "direct",
+            },
+          ],
+        },
+        // 重练时收起错题本面板——答题覆盖层需要全屏专注。
+        wrongBook: { ...get().wrongBook, panelOpen: false },
+      });
+      return true;
     },
 
     reset() {

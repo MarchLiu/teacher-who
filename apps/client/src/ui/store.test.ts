@@ -7,8 +7,8 @@
  *   - 防护：非 explorable 节点不能发起、探索中禁止并发双击。
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createMapStore, nodeStateOf, DEMO_STUDENT_ID } from "./store";
-import type { BattleQuestion, StudentMapNode } from "@teacher/shared";
+import { createMapStore, nodeStateOf, foldWrongEntries, wrongEntryKey, DEMO_STUDENT_ID } from "./store";
+import type { BattleQuestion, StudentMapNode, WrongQuestionEntry } from "@teacher/shared";
 
 function makeNode(id: number, key: string, state: StudentMapNode["state"]): StudentMapNode {
   return {
@@ -428,5 +428,273 @@ describe("战斗流程（里程碑 4）", () => {
     expect(store.getState().battle.phase).toBe("idle");
     expect(store.getState().battle.questions).toHaveLength(0);
     expect(store.getState().battle.knowledgeId).toBeNull();
+  });
+});
+
+// ────────────────────────────────────────────────────────────────
+// 里程碑 5：错题本
+// 重点覆盖：
+//   - loadWrongBook 拉取 entries+stats（同源下发）；
+//   - openWrongBook/openWrongBookForKnowledge 的过滤器语义；
+//   - startReview 单题重练会话（mode=review、content 剥离答案解析）；
+//   - review 答对走 /wrong-questions/review 端点、本地销账回写 + 统计折叠；
+//   - review 答对不回写建设度（与常规战斗的关键差异）；
+//   - closeBattle 在常规战斗后刷新错题本、重练后不重复拉取。
+// ────────────────────────────────────────────────────────────────
+
+function makeWrongEntry(overrides?: Partial<WrongQuestionEntry>): WrongQuestionEntry {
+  return {
+    questionId: 1,
+    key: "q1",
+    content: {
+      type: "choice",
+      stem: "1+1=?",
+      options: { A: "2", B: "3" },
+      answer: "A",
+      analysis: "显然",
+      difficulty: 1,
+    },
+    knowledgeId: 1,
+    knowledgeKey: "kp-a",
+    knowledgeName: "知识点甲",
+    lastAnsweredAt: "2026-11-28T10:00:00.000+08:00",
+    lastAnswer: "B",
+    wrongCount: 1,
+    unresolved: true,
+    ...overrides,
+  };
+}
+
+function makeWrongBookPayload(entries: WrongQuestionEntry[]) {
+  return { studentId: DEMO_STUDENT_ID, entries, stats: foldWrongEntries(entries) };
+}
+
+describe("错题本（里程碑 5）", () => {
+  beforeEach(() => {
+    vi.stubGlobal("fetch", vi.fn());
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("foldWrongEntries 折叠统计：总数/未解决/按知识点分布（与服务端同规则）", () => {
+    const entries = [
+      makeWrongEntry({ questionId: 1, knowledgeId: 1, unresolved: true }),
+      makeWrongEntry({ questionId: 2, knowledgeId: 1, unresolved: false }),
+      makeWrongEntry({ questionId: 3, knowledgeId: 2, knowledgeKey: "kp-b", knowledgeName: "知识点乙", unresolved: true }),
+      makeWrongEntry({ questionId: 4, knowledgeId: 2, knowledgeKey: "kp-b", knowledgeName: "知识点乙", unresolved: true }),
+    ];
+    const stats = foldWrongEntries(entries);
+    expect(stats.total).toBe(4);
+    expect(stats.unresolved).toBe(3);
+    expect(stats.resolved).toBe(1);
+    // 未解决数降序：kp-b(2) 在 kp-a(1) 前。
+    expect(stats.byKnowledge.map((k) => k.knowledgeId)).toEqual([2, 1]);
+    expect(stats.byKnowledge[0]).toMatchObject({ unresolved: 2, resolved: 0, knowledgeName: "知识点乙" });
+    expect(stats.byKnowledge[1]).toMatchObject({ unresolved: 1, resolved: 1 });
+  });
+
+  it("wrongEntryKey 复合键区分同题不同知识点语境", () => {
+    expect(wrongEntryKey({ questionId: 1, knowledgeId: 2 })).toBe("1:2");
+    expect(wrongEntryKey({ questionId: 1, knowledgeId: 1 })).not.toBe(wrongEntryKey({ questionId: 1, knowledgeId: 2 }));
+  });
+
+  it("loadWrongBook 拉取 entries+stats 并写入成功状态", async () => {
+    const fetchMock = vi.mocked(fetch);
+    fetchMock.mockResolvedValueOnce(jsonResponse(makeWrongBookPayload([makeWrongEntry()])));
+
+    const store = createMapStore();
+    await store.getState().loadWrongBook();
+
+    expect(store.getState().wrongBook.status).toBe("success");
+    expect(store.getState().wrongBook.entries).toHaveLength(1);
+    expect(store.getState().wrongBook.stats?.unresolved).toBe(1);
+    expect(fetchMock).toHaveBeenCalledWith(`/api/students/${DEMO_STUDENT_ID}/wrong-questions`);
+  });
+
+  it("loadWrongBook 失败进入 error 态", async () => {
+    const fetchMock = vi.mocked(fetch);
+    fetchMock.mockRejectedValueOnce(new Error("network down"));
+
+    const store = createMapStore();
+    await store.getState().loadWrongBook();
+
+    expect(store.getState().wrongBook.status).toBe("error");
+    expect(store.getState().wrongBook.error).toContain("network down");
+  });
+
+  it("openWrongBook 打开全局视图并触发刷新；openWrongBookForKnowledge 带局部过滤", async () => {
+    const fetchMock = vi.mocked(fetch);
+    fetchMock.mockImplementation(() => Promise.resolve(jsonResponse(makeWrongBookPayload([makeWrongEntry()]))));
+
+    const store = createMapStore();
+    store.getState().openWrongBook();
+    expect(store.getState().wrongBook.panelOpen).toBe(true);
+    expect(store.getState().wrongBook.filterKnowledgeId).toBeNull();
+
+    store.getState().closeWrongBook();
+    expect(store.getState().wrongBook.panelOpen).toBe(false);
+
+    store.getState().openWrongBookForKnowledge(1);
+    expect(store.getState().wrongBook.panelOpen).toBe(true);
+    expect(store.getState().wrongBook.filterKnowledgeId).toBe(1);
+
+    store.getState().clearWrongBookFilter();
+    expect(store.getState().wrongBook.filterKnowledgeId).toBeNull();
+  });
+
+  it("toggleWrongEntry 展开/收起幂等切换", () => {
+    const store = createMapStore();
+    store.getState().toggleWrongEntry("1:1");
+    expect(store.getState().wrongBook.expanded).toEqual(["1:1"]);
+    store.getState().toggleWrongEntry("1:1");
+    expect(store.getState().wrongBook.expanded).toEqual([]);
+  });
+
+  it("startReview 构造单题重练会话：mode=review、剥离答案解析、收起面板", () => {
+    const store = createMapStore();
+    store.setState({
+      wrongBook: {
+        ...store.getState().wrongBook,
+        entries: [makeWrongEntry()],
+        stats: foldWrongEntries([makeWrongEntry()]),
+        panelOpen: true,
+      },
+    });
+
+    const ok = store.getState().startReview(1, 1);
+
+    expect(ok).toBe(true);
+    const battle = store.getState().battle;
+    expect(battle.mode).toBe("review");
+    expect(battle.phase).toBe("answering");
+    expect(battle.questions).toHaveLength(1);
+    expect(battle.knowledgeId).toBe(1);
+    // 答案与解析被剥离（复用 BattleQuestion 出题形状）。
+    expect((battle.questions[0]!.content as Record<string, unknown>).answer).toBeUndefined();
+    expect((battle.questions[0]!.content as Record<string, unknown>).analysis).toBeUndefined();
+    expect(battle.questions[0]!.content.stem).toBe("1+1=?");
+    // 面板收起：答题覆盖层需要全屏专注。
+    expect(store.getState().wrongBook.panelOpen).toBe(false);
+  });
+
+  it("startReview 找不到对应错题条目返回 false（不发会话）", () => {
+    const store = createMapStore();
+    expect(store.getState().startReview(999, 1)).toBe(false);
+    expect(store.getState().battle.phase).toBe("idle");
+  });
+
+  it("review 答对：走 review 端点、本地销账回写、统计折叠同步、不回写建设度", async () => {
+    const entry = makeWrongEntry();
+    const fetchMock = vi.mocked(fetch);
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        correct: true,
+        correctAnswer: "A",
+        analysis: "显然",
+        knowledgeId: 1,
+        resolved: true,
+        buildLevelAdvanced: false,
+      }),
+    );
+
+    const store = createMapStore();
+    store.setState({
+      nodes: [makeNode(1, "加法", "developing")],
+      wrongBook: {
+        ...store.getState().wrongBook,
+        entries: [entry],
+        stats: foldWrongEntries([entry]),
+      },
+    });
+    // 节点原本的建设度：用来验证「重练不推进」。
+    store.setState({
+      nodes: [{ ...makeNode(1, "加法", "developing"), buildLevel: 2 }],
+    });
+    store.getState().startReview(1, 1);
+
+    const result = await store.getState().submitBattleAnswer("A");
+
+    expect(result?.correct).toBe(true);
+    // 端点分流：必须是 /wrong-questions/review 而不是 /answer。
+    expect(fetchMock).toHaveBeenCalledWith(
+      `/api/students/${DEMO_STUDENT_ID}/wrong-questions/review`,
+      expect.objectContaining({ method: "POST" }),
+    );
+    // 销账回写：条目从未解决变已解决，统计同步折叠。
+    const wrongBook = store.getState().wrongBook;
+    expect(wrongBook.entries[0]!.unresolved).toBe(false);
+    expect(wrongBook.stats?.unresolved).toBe(0);
+    expect(wrongBook.stats?.resolved).toBe(1);
+    // 建设度不被污染：仍是 2（重练答对不加）。
+    expect(store.getState().nodes.find((n) => n.id === 1)!.buildLevel).toBe(2);
+    // feedback 正常进入（答题 UI 复用）。
+    expect(store.getState().battle.phase).toBe("feedback");
+  });
+
+  it("review 答错：不销账，条目保持未解决", async () => {
+    const entry = makeWrongEntry();
+    const fetchMock = vi.mocked(fetch);
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({
+        correct: false,
+        correctAnswer: "A",
+        analysis: "显然",
+        knowledgeId: 1,
+        resolved: false,
+        buildLevelAdvanced: false,
+      }),
+    );
+
+    const store = createMapStore();
+    store.setState({
+      wrongBook: {
+        ...store.getState().wrongBook,
+        entries: [entry],
+        stats: foldWrongEntries([entry]),
+      },
+    });
+    store.getState().startReview(1, 1);
+
+    const result = await store.getState().submitBattleAnswer("B");
+
+    expect(result?.correct).toBe(false);
+    expect(result?.recordedToWrongBook).toBe(true);
+    expect(store.getState().wrongBook.entries[0]!.unresolved).toBe(true);
+    expect(store.getState().wrongBook.stats?.unresolved).toBe(1);
+  });
+
+  it("closeBattle：常规战斗作答后刷新错题本；重练后不重复拉取", async () => {
+    const fetchMock = vi.mocked(fetch);
+    // 常规战斗：拉题 → 答题 → 关闭时应当补一次错题本拉取。
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ knowledgeId: 1, questions: [makeBattleQuestion(1)] }))
+      .mockResolvedValueOnce(
+        jsonResponse({
+          correct: false,
+          correctAnswer: "A",
+          analysis: "解析",
+          knowledgeId: 1,
+          buildLevel: 0,
+          buildLevelCap: 5,
+          state: "explored",
+          recordedToWrongBook: true,
+        }),
+      )
+      .mockResolvedValueOnce(jsonResponse(makeWrongBookPayload([makeWrongEntry()]))); // closeBattle 触发的刷新
+
+    const store = createMapStore();
+    store.setState({ nodes: [makeNode(1, "加法", "explored")], status: "success" });
+    await store.getState().startBattle(1);
+    expect(store.getState().battle.mode).toBe("battle");
+    await store.getState().submitBattleAnswer("B");
+    store.getState().closeBattle();
+
+    expect(store.getState().battle.phase).toBe("idle");
+    // 等 microtask 队列里的 loadWrongBook 完成。
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect(fetchMock).toHaveBeenLastCalledWith(`/api/students/${DEMO_STUDENT_ID}/wrong-questions`);
   });
 });
