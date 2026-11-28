@@ -65,12 +65,18 @@ export async function authRoutes(fastify: FastifyInstance): Promise<void> {
     const { username, password } = request.body;
     const user = await fastify.db
       .selectFrom("user")
-      .select(["id", "username", "role", "display_name", "password_hash", "created_at"])
+      .select(["id", "username", "role", "display_name", "password_hash", "disabled_at", "created_at"])
       .where("username", "=", username)
       .executeTakeFirst();
     // 统一错误消息，不区分「用户不存在」与「密码错误」（防用户名枚举）。
     if (!user) {
       return reply.code(401).send({ error: { code: "BAD_CREDENTIALS", message: "用户名或密码错误" } });
+    }
+    // 停用账户：即使密码正确也不能登录。消息不暴露「停用」细节？
+    // 这里选择明说——停用是管理行为，合法用户需要知道该找管理员，
+    // 而不是反复怀疑自己记错密码。用户名枚举风险由登录频率限制（待确认）兜底。
+    if (user.disabled_at !== null) {
+      return reply.code(403).send({ error: { code: "USER_DISABLED", message: "账户已停用，请联系管理员" } });
     }
     const ok = await verifyPassword(password, user.password_hash);
     if (!ok) {

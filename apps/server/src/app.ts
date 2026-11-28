@@ -29,6 +29,7 @@ import { battleRoutes } from "./routes/battle.js";
 import { authRoutes } from "./routes/auth.js";
 import { teacherRoutes } from "./routes/teachers.js";
 import { adminRoutes } from "./routes/admin.js";
+import { graphEditorRoutes } from "./routes/graph-editor.js";
 
 export interface BuildAppOptions {
   databaseUrl: string;
@@ -58,6 +59,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await app.register(authRoutes);
   await app.register(teacherRoutes);
   await app.register(adminRoutes);
+  await app.register(graphEditorRoutes);
 
   // 健康检查：编排/监控/开发自检用。
   app.get("/healthz", async () => ({ ok: true }));

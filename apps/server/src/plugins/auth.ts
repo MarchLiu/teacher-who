@@ -91,7 +91,22 @@ async function authPlugin(fastify: FastifyInstance, opts: AuthPluginOptions): Pr
       return;
     }
     const payload = verifyToken(raw, secret);
-    request.currentUser = payload ? { id: payload.uid, role: payload.role } : null;
+    if (!payload) {
+      request.currentUser = null;
+      return;
+    }
+    // 里程碑 7：token 只是「曾经登录过」的证据，不是永久通行证。
+    // 每个请求都用用户表校准一次身份：
+    //   - 用户被删除/停用 → 立即视为匿名（停用即踢下线）；
+    //   - 角色被管理员调整 → 以数据库当前角色为准（token 里的 role 是签发时快照）。
+    // 这是每请求一次主键查询的固定成本；本系统量级下可忽略。
+    // 若未来成为热点，可演进为短 TTL 的身份缓存或会话表。
+    const row = await fastify.db
+      .selectFrom("user")
+      .select(["role", "disabled_at"])
+      .where("id", "=", payload.uid)
+      .executeTakeFirst();
+    request.currentUser = row && row.disabled_at === null ? { id: payload.uid, role: row.role } : null;
   });
 
   // ── 装饰器：authenticate / requireRole ───────────────────────

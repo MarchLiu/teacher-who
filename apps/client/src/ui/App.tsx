@@ -16,7 +16,7 @@
  * 账户切换的卫生：user.id 变化时重置地图 store——
  * 学生 A 的探索状态绝不能残留给学生 B（zustand 是内存态，不重置就串号）。
  */
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { gameBridge } from "../bridge";
 import { GameCanvas } from "../game/GameCanvas";
 import { bindGameBridgeToStore } from "./bindGameBridge";
@@ -26,6 +26,7 @@ import { WrongBookPanel } from "./WrongBookPanel";
 import { LoginPage } from "./LoginPage";
 import { TeacherPanel } from "./TeacherPanel";
 import { AdminPanel } from "./AdminPanel";
+import { GraphEditor } from "./GraphEditor";
 import { useMapStore } from "./store";
 import { useAuthStore } from "./auth-store";
 
@@ -80,6 +81,21 @@ function StudentView() {
   );
 }
 
+/**
+ * 教师视图（里程碑 7）：工作台（学生管理）与图谱编辑器两个子视图切换。
+ * 编辑器目标图谱取「primary 优先、否则 id 最小」——与学生端同一份图谱，
+ * 教师编辑的就是学生看到的地图（数据语义的一致性比多图谱灵活性重要）。
+ */
+function TeacherView() {
+  const [view, setView] = useState<"students" | "editor">("students");
+  if (view === "editor") {
+    // "primary" 由服务端解析为当前正式图谱（与学生端默认图谱同规则）——
+    // 前端不硬编码图谱 key，将来图谱改名/换版也不需要改前端。
+    return <GraphEditor graphKey="primary" onBack={() => setView("students")} />;
+  }
+  return <TeacherPanel onOpenGraphEditor={() => setView("editor")} />;
+}
+
 export function App() {
   const authStatus = useAuthStore((s) => s.status);
   const user = useAuthStore((s) => s.user);
@@ -118,7 +134,7 @@ export function App() {
 
   switch (user.role) {
     case "teacher":
-      return <TeacherPanel />;
+      return <TeacherView />;
     case "admin":
       return <AdminPanel />;
     default:

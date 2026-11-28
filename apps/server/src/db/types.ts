@@ -80,6 +80,8 @@ export interface UserTable {
   password_hash: string;
   role: UserRoleLiteral;
   display_name: Generated<string>;
+  /** 停用时间（里程碑 7）：NULL = 启用；非空 = 禁止登录/会话失效。 */
+  disabled_at: Generated<Date | null>;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
 }

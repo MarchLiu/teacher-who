@@ -333,9 +333,6 @@ export const reviewResultSchema = z.object({
 });
 export type ReviewResult = z.infer<typeof reviewResultSchema>;
 
-// 游戏层 ↔ UI 层事件契约（见 game-events.ts 顶部说明）。
-export * from "./game-events.js";
-
 // ────────────────────────────────────────────────────────────────
 // 用户身份系统（里程碑 6：学生/教师/管理员）
 //
@@ -401,10 +398,20 @@ export const teacherStudentOverviewSchema = z.object({
   displayName: z.string(),
   /** 已点亮（explored+developing+mastered）的知识点数。 */
   litCount: z.number().int().min(0),
+  /** 当前图谱中的知识点总数（分母——点亮率的分母不能靠前端猜）。 */
+  totalNodes: z.number().int().min(0),
+  /** 状态分布：explored/developing/mastered 分开列，教师能看出「点亮」与「深耕」的差异。 */
+  exploredCount: z.number().int().min(0),
+  developingCount: z.number().int().min(0),
+  masteredCount: z.number().int().min(0),
   /** 累计建设度（所有节点 build_level 之和）。 */
   totalBuildLevel: z.number().int().min(0),
+  /** 建设度分布：键是 buildLevel（0..5），值是节点数。 */
+  buildLevelDistribution: z.record(z.number().int().min(0)),
   /** 未解决错题数。 */
   unresolvedWrongCount: z.number().int().min(0),
+  /** 最近一次作答时间；从未作答为 null。 */
+  lastActiveAt: z.string().datetime({ offset: true }).nullable(),
 });
 export type TeacherStudentOverview = z.infer<typeof teacherStudentOverviewSchema>;
 
@@ -419,3 +426,189 @@ export const adminUsersResultSchema = z.object({
   users: z.array(publicUserSchema),
 });
 export type AdminUsersResult = z.infer<typeof adminUsersResultSchema>;
+
+// ────────────────────────────────────────────────────────────────
+// 教师工作台：学生详情（里程碑 7）
+// ────────────────────────────────────────────────────────────────
+
+/** 教师视角的一条作答记录（详情页时间线）。 */
+export const teacherStudentAnswerSchema = z.object({
+  answerId: z.number().int().positive(),
+  questionId: z.number().int().positive(),
+  questionKey: z.string(),
+  stem: z.string(),
+  knowledgeId: z.number().int().positive(),
+  knowledgeKey: z.string(),
+  knowledgeName: z.string(),
+  correct: z.boolean(),
+  answer: z.string(),
+  answeredAt: z.string().datetime({ offset: true }),
+});
+export type TeacherStudentAnswer = z.infer<typeof teacherStudentAnswerSchema>;
+
+/** GET /api/teachers/:id/students/:studentId 的响应。 */
+export const teacherStudentDetailSchema = z.object({
+  overview: teacherStudentOverviewSchema,
+  /** 错题分布（与错题本同源的派生统计）。 */
+  wrongStats: wrongQuestionStatsSchema,
+  /** 最近作答记录（默认 20 条，倒序）。 */
+  recentAnswers: z.array(teacherStudentAnswerSchema),
+});
+export type TeacherStudentDetail = z.infer<typeof teacherStudentDetailSchema>;
+
+// ────────────────────────────────────────────────────────────────
+// 图谱编辑器（里程碑 7）
+//
+// 元数据约定（与导入器灌库的形状保持一致）：
+//   knowledge_point.meta.name/module/moduleName/description/frequency.count/position
+//   knowledge_edge.meta.relation/rationale
+// 权重仍然是强类型列；类型/依据是展示与创作语义，沿用现有 meta 通道。
+// ────────────────────────────────────────────────────────────────
+
+export const edgeRelationSchema = z.enum(["prerequisite", "related"]);
+export type EdgeRelation = z.infer<typeof edgeRelationSchema>;
+
+/** 编辑器中的节点视图：常用 meta 字段提升为一等字段，原始 meta 仍保留。 */
+export const editorNodeSchema = z.object({
+  id: z.number().int().positive(),
+  key: z.string(),
+  name: z.string(),
+  module: z.string(),
+  moduleName: z.string(),
+  description: z.string(),
+  frequencyCount: z.number().int().min(0).nullable(),
+  meta: z.record(z.unknown()),
+  /** 未过期边引用数（删除节点的级联影响提示）。 */
+  edgeCount: z.number().int().min(0),
+  createdAt: z.string().datetime({ offset: true }),
+  updatedAt: z.string().datetime({ offset: true }),
+});
+export type EditorNode = z.infer<typeof editorNodeSchema>;
+
+/** 编辑器中的边视图：端点 id + 便于表格展示的名称快照。 */
+export const editorEdgeSchema = z.object({
+  src: z.number().int().positive(),
+  dst: z.number().int().positive(),
+  srcKey: z.string(),
+  dstKey: z.string(),
+  srcName: z.string(),
+  dstName: z.string(),
+  weight: weightSchema,
+  relation: edgeRelationSchema,
+  rationale: z.string(),
+});
+export type EditorEdge = z.infer<typeof editorEdgeSchema>;
+
+/** 孤岛检测中的一个连通分量（无向、w>0 才连通；单点也是分量）。 */
+export const graphComponentSchema = z.object({
+  /** 1-based 展示序号（按大小降序）。 */
+  index: z.number().int().positive(),
+  size: z.number().int().positive(),
+  nodes: z.array(
+    z.object({
+      id: z.number().int().positive(),
+      key: z.string(),
+      name: z.string(),
+      moduleName: z.string(),
+    }),
+  ),
+});
+export type GraphComponent = z.infer<typeof graphComponentSchema>;
+
+/** GET /api/graphs/:graphKey/editor 的响应。 */
+export const graphEditorStateSchema = z.object({
+  graph: z.object({ id: z.number().int().positive(), key: z.string(), version: z.number().int().positive() }),
+  nodes: z.array(editorNodeSchema),
+  edges: z.array(editorEdgeSchema),
+  components: z.array(graphComponentSchema),
+});
+export type GraphEditorState = z.infer<typeof graphEditorStateSchema>;
+
+/** 新建/编辑知识点的输入（编辑时全部可选——PATCH 语义）。 */
+export const upsertKnowledgeNodeInputSchema = z.object({
+  key: z.string().min(1, "知识点 key 不能为空").max(120),
+  name: z.string().min(1, "中文名不能为空").max(120),
+  module: z.string().max(120).default(""),
+  moduleName: z.string().max(120).default(""),
+  description: z.string().max(2000).default(""),
+  frequencyCount: z.number().int().min(0).nullable().optional(),
+});
+export type UpsertKnowledgeNodeInput = z.infer<typeof upsertKnowledgeNodeInputSchema>;
+
+export const updateKnowledgeNodeInputSchema = upsertKnowledgeNodeInputSchema.partial();
+export type UpdateKnowledgeNodeInput = z.infer<typeof updateKnowledgeNodeInputSchema>;
+
+/** 创建边：身份是 (src,dst)，权重/类型/依据都可编辑。 */
+export const upsertKnowledgeEdgeInputSchema = z.object({
+  src: z.number().int().positive(),
+  dst: z.number().int().positive(),
+  weight: weightSchema,
+  relation: edgeRelationSchema,
+  rationale: z.string().max(2000).default(""),
+});
+export type UpsertKnowledgeEdgeInput = z.infer<typeof upsertKnowledgeEdgeInputSchema>;
+
+export const updateKnowledgeEdgeInputSchema = z.object({
+  weight: weightSchema,
+  relation: edgeRelationSchema,
+  rationale: z.string().max(2000).default(""),
+});
+export type UpdateKnowledgeEdgeInput = z.infer<typeof updateKnowledgeEdgeInputSchema>;
+
+/** 编辑写操作的统一响应：最新版本号 + 重算行数（便于 UI 反馈与测试断言）。 */
+export const graphEditResultSchema = z.object({
+  ok: z.literal(true),
+  graphKey: z.string(),
+  version: z.number().int().positive(),
+  recomputedRows: z.number().int().min(0),
+});
+export type GraphEditResult = z.infer<typeof graphEditResultSchema>;
+
+// ────────────────────────────────────────────────────────────────
+// 管理员后台（里程碑 7）
+// ────────────────────────────────────────────────────────────────
+
+/** 管理员用户列表条目：在公开视图基础上增加停用时间。 */
+export const adminUserSchema = publicUserSchema.extend({
+  disabledAt: z.string().datetime({ offset: true }).nullable(),
+});
+export type AdminUser = z.infer<typeof adminUserSchema>;
+
+export const adminUsersResultSchemaV2 = z.object({
+  users: z.array(adminUserSchema),
+});
+export type AdminUsersResultV2 = z.infer<typeof adminUsersResultSchemaV2>;
+
+/** PATCH /api/admin/users/:id 的输入：至少给一个字段（空 PATCH 无意义）。 */
+export const adminUpdateUserInputSchema = z
+  .object({
+    role: userRoleSchema.optional(),
+    disabled: z.boolean().optional(),
+  })
+  .refine((input) => input.role !== undefined || input.disabled !== undefined, {
+    message: "至少提供 role 或 disabled 之一",
+  });
+export type AdminUpdateUserInput = z.infer<typeof adminUpdateUserInputSchema>;
+
+export const adminResetPasswordInputSchema = z.object({
+  password: z.string().min(4, "密码至少 4 个字符（开发环境弱化规则）").max(128),
+});
+export type AdminResetPasswordInput = z.infer<typeof adminResetPasswordInputSchema>;
+
+/** 管理仪表盘统计。 */
+export const adminStatsSchema = z.object({
+  userTotal: z.number().int().min(0),
+  studentCount: z.number().int().min(0),
+  teacherCount: z.number().int().min(0),
+  adminCount: z.number().int().min(0),
+  disabledCount: z.number().int().min(0),
+  questionCount: z.number().int().min(0),
+  answerCount: z.number().int().min(0),
+  knowledgePointCount: z.number().int().min(0),
+  edgeCount: z.number().int().min(0),
+});
+export type AdminStats = z.infer<typeof adminStatsSchema>;
+
+// 游戏层 ↔ UI 层事件契约（见 game-events.ts 顶部说明）。
+export * from "./game-events.js";
+
