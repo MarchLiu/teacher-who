@@ -16,6 +16,7 @@
     "dev:all": "pnpm run dev & pnpm run dev:client",
     "migrate": "tsx db/migrations/migrate.ts",
     "seed": "psql \"$DATABASE_URL\" -f db/migrations/seed.sql",
+    "import:map": "tsx db/import-knowledge-map.ts",
     "db:up": "docker compose up -d postgres",
     "db:down": "docker compose down"
   },
@@ -23,6 +24,8 @@
     "typescript": "^5.6.3",
     "vitest": "^2.1.4",
     "@types/node": "^22.9.0",
+    "@types/pg": "^8.11.10",
+    "kysely": "^0.27.4",
     "pg": "^8.13.1",
     "tsx": "^4.19.2"
   }

@@ -113,13 +113,16 @@ describe.skipIf(!TEST_DATABASE_URL)("探索 API 集成测试", () => {
       edges: Array<{ src: number; dst: number }>;
     };
     expect(body.studentId).toBe(1);
-    expect(body.nodes).toHaveLength(4);
+    // 节点成员资格（图谱换代后引入的语义）：只有「被本图边引用」或
+    // 「学生在本图上有进度行」的节点才进入视野。孤岛 kp-island 无边无进度，
+    // 不属于这张图——这是多图共存下防止「幽灵迷雾点」的关键设计。
+    expect(body.nodes).toHaveLength(3);
     const stateByKey = new Map(body.nodes.map((n) => [n.key, n.state]));
     expect(stateByKey.get("kp-add")).toBe("explored");
     expect(stateByKey.get("kp-sub")).toBe("explorable");
     // 没有进度行的节点缺省为 unexplored（不落行的省行数语义）。
     expect(stateByKey.get("kp-mul")).toBe("unexplored");
-    expect(stateByKey.get("kp-island")).toBe("unexplored");
+    expect(stateByKey.has("kp-island")).toBe(false);
     expect(body.edges).toHaveLength(2);
   });
 

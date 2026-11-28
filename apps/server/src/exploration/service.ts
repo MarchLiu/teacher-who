@@ -45,13 +45,19 @@ interface ExplorationRow {
 /**
  * 加载学生在指定图谱上的探索进度 + 图结构，合成「个人地图」视图。
  * 没有进度行的节点状态为 unexplored（不落行的缺省语义）。
+ *
+ * 节点成员的界定（多图共存的关键）：
+ *   knowledge_point 是全局节点池，「属于哪张图」由边引用界定。
+ *   只返回「被本图未过期边引用」或「学生在本图上有进度行」的节点——
+ *   其他图谱的节点（如 demo-graph 的 kp-addition）不出现在本图视野里，
+ *   否则学生地图会混入不属于这张图的迷雾幽灵点。
  */
 export async function loadStudentMap(
   db: Kysely<Database>,
   studentId: number,
   graphId: number,
 ): Promise<StudentMap> {
-  const [points, edges, explorations, graph] = await Promise.all([
+  const [allPoints, edges, explorations, graph] = await Promise.all([
     db.selectFrom("knowledge_point").selectAll().where("end", "is", null).execute(),
     db
       .selectFrom("knowledge_edge")
@@ -66,6 +72,16 @@ export async function loadStudentMap(
       .execute(),
     db.selectFrom("graph").select("key").where("id", "=", graphId).executeTakeFirstOrThrow(),
   ]);
+
+  const memberIds = new Set<number>();
+  for (const edge of edges) {
+    memberIds.add(edge.src);
+    memberIds.add(edge.dst);
+  }
+  for (const row of explorations) {
+    memberIds.add(row.knowledge_id);
+  }
+  const points = allPoints.filter((point) => memberIds.has(point.id));
 
   const stateByKnowledge = new Map<number, ExplorationRow>(explorations.map((r) => [r.knowledge_id, r]));
 

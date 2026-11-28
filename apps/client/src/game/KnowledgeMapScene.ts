@@ -46,6 +46,52 @@ function nodeDisplayName(node: StudentMapNode): string {
   return typeof name === "string" && name.length > 0 ? name : node.key;
 }
 
+// ────────────────────────────────────────────────────────────────
+// 模块着色：12 个模块 12 色（高考数学地图按 meta.module 分簇）。
+// 颜色挑选原则：深色底上有辨识度、彼此拉开色相；顺序无所谓——
+// 着色按「模块 key 排序后的索引」取色，保证确定性（同输入同输出）。
+// ────────────────────────────────────────────────────────────────
+const MODULE_PALETTE = [
+  0xf87171, // 红
+  0xfb923c, // 橙
+  0xfacc15, // 黄
+  0xa3e635, // 黄绿
+  0x34d399, // 翠绿
+  0x2dd4bf, // 青
+  0x38bdf8, // 天蓝
+  0x818cf8, // 靛蓝
+  0xa78bfa, // 紫
+  0xe879f9, // 品红
+  0xfb7185, // 玫红
+  0x94a3b8, // 灰蓝（兜底/低饱和）
+] as const;
+
+/** 读取节点 meta.position（导入器写入的确定性布局坐标）；无坐标返回 null。 */
+function metaPosition(node: StudentMapNode): { x: number; y: number } | null {
+  const position = node.meta.position as { x?: unknown; y?: unknown } | undefined;
+  if (position && typeof position.x === "number" && typeof position.y === "number") {
+    return { x: position.x, y: position.y };
+  }
+  return null;
+}
+
+function metaModule(node: StudentMapNode): string | null {
+  const module = node.meta.module;
+  return typeof module === "string" && module.length > 0 ? module : null;
+}
+
+/** 模块 → 颜色的确定性映射：按模块 key 字典序编号后取调色板。 */
+function buildModuleColorMap(nodes: StudentMapNode[]): Map<string, number> {
+  const modules = [...new Set(nodes.map(metaModule).filter((m): m is string => m !== null))].sort();
+  return new Map(
+    modules.map((m, i) => {
+      // noUncheckedIndexedAccess 下取模索引仍可能 undefined，显式兜底（逻辑上不可达）。
+      const color = MODULE_PALETTE[i % MODULE_PALETTE.length] ?? 0x94a3b8;
+      return [m, color];
+    }),
+  );
+}
+
 /** 该节点是否处于「点亮族」状态（explored/developing/mastered）。 */
 function isLit(state: StudentMapNode["state"]): boolean {
   return state === "explored" || state === "developing" || state === "mastered";
@@ -117,20 +163,77 @@ export class KnowledgeMapScene extends Phaser.Scene {
   }
 
   /**
-   * 用确定性的环形布局摆放节点。
-   * 后端当前没有坐标字段；原型先由前端派生布局。未来若教师可编辑地图坐标，
-   * 坐标应成为图谱数据的一部分，而不是每次随机布局。
+   * 节点布局的三级回退：
+   *   1. meta.position 坐标（导入器按「模块分簇」算法写入，或教师编辑器手工摆放）
+   *      ——首选：与数据库一致、跨设备稳定；
+   *   2. 无坐标但有 meta.module 的节点：前端按同一套「模块分簇」思想兜底——
+   *      模块按 key 字典序摆环，簇内黄金角螺旋散布（确定性，不随机）；
+   *   3. 既无坐标又无模块的节点（如 demo 图）：回退到原环形布局。
+   * 坐标未来属于图谱数据的一部分（教师可视化编辑器写同一字段）。
    */
   private layoutNodes(nodes: StudentMapNode[]): NodeVisual[] {
-    const radius = nodes.length <= 1 ? 0 : Math.max(180, 52 * nodes.length);
-    return nodes.map((node, index) => {
-      if (nodes.length === 1) return { node, x: 0, y: 0 };
-      const angle = -Math.PI / 2 + (Math.PI * 2 * index) / nodes.length;
-      return {
-        node,
-        x: Math.cos(angle) * radius,
-        y: Math.sin(angle) * radius,
-      };
+    const CLUSTER_RADIUS = 1500;
+    const INNER_SPACING = 150;
+
+    const direct = new Map<number, { x: number; y: number }>();
+    const needFallback: StudentMapNode[] = [];
+    for (const node of nodes) {
+      const position = metaPosition(node);
+      if (position) direct.set(node.id, position);
+      else needFallback.push(node);
+    }
+
+    // 第二级：模块分簇兜底。模块顺序按 key 字典序（确定性）。
+    const fallbackPos = new Map<number, { x: number; y: number }>();
+    if (needFallback.length > 0) {
+      const withModule = needFallback.filter((n) => metaModule(n) !== null);
+      const withoutModule = needFallback.filter((n) => metaModule(n) === null);
+
+      if (withModule.length > 0) {
+        const modules = [...new Set(withModule.map((n) => metaModule(n)!))].sort();
+        const byModule = new Map<string, StudentMapNode[]>();
+        for (const node of withModule) {
+          const mod = metaModule(node)!;
+          const bucket = byModule.get(mod) ?? [];
+          bucket.push(node);
+          byModule.set(mod, bucket);
+        }
+        const clusterCount = Math.max(1, modules.length);
+        for (const [mod, bucket] of byModule) {
+          const clusterIndex = modules.indexOf(mod);
+          const angle = -Math.PI / 2 + (Math.PI * 2 * clusterIndex) / clusterCount;
+          const cx = Math.cos(angle) * CLUSTER_RADIUS;
+          const cy = Math.sin(angle) * CLUSTER_RADIUS;
+          const sorted = bucket.slice().sort((a, b) => a.key.localeCompare(b.key));
+          sorted.forEach((node, i) => {
+            if (i === 0) {
+              fallbackPos.set(node.id, { x: cx, y: cy });
+            } else {
+              const golden = (i - 1) * 137.508 * (Math.PI / 180);
+              const r = INNER_SPACING * Math.sqrt(i);
+              fallbackPos.set(node.id, { x: cx + Math.cos(golden) * r, y: cy + Math.sin(golden) * r });
+            }
+          });
+        }
+      }
+
+      // 第三级：无模块节点（demo 图等）原环形布局。
+      if (withoutModule.length > 0) {
+        const radius = withoutModule.length <= 1 ? 0 : Math.max(180, 52 * withoutModule.length);
+        withoutModule.forEach((node, index) => {
+          if (withoutModule.length === 1) {
+            fallbackPos.set(node.id, { x: 0, y: 0 });
+          } else {
+            const angle = -Math.PI / 2 + (Math.PI * 2 * index) / withoutModule.length;
+            fallbackPos.set(node.id, { x: Math.cos(angle) * radius, y: Math.sin(angle) * radius });
+          }
+        });
+      }
+    }
+
+    return nodes.map((node) => {
+      const position = direct.get(node.id) ?? fallbackPos.get(node.id) ?? { x: 0, y: 0 };
+      return { node, x: position.x, y: position.y };
     });
   }
 
@@ -149,8 +252,14 @@ export class KnowledgeMapScene extends Phaser.Scene {
     this.visualById = new Map(visuals.map((visual) => [visual.node.id, visual]));
     const byId = this.visualById;
     const state = useMapStore.getState();
+    const moduleColors = buildModuleColorMap(nodes);
 
     // ── 1. 边：只在「两端都脱出迷雾」时显示——迷雾中的路径不可见，强化探索感。 ──
+    // 关系类型可视化（meta.relation，导入器归一后写入）：
+    //   prerequisite 前置依赖：暖金色、更粗——学习的「主干道」；
+    //   related      相关/同考：青蓝色、更细——「旁路」；
+    //   无 relation（demo 图等）：中性蓝，按原样。
+    // weight ∈ [0,1] 仍然调制线宽与透明度（关联强弱）。
     const graphics = this.add.graphics();
     this.edgeGraphics = graphics;
     for (const edge of edges) {
@@ -160,9 +269,12 @@ export class KnowledgeMapScene extends Phaser.Scene {
       const srcVisible = src.node.state !== "unexplored";
       const dstVisible = dst.node.state !== "unexplored";
       if (!srcVisible || !dstVisible) continue;
-      // weight ∈ [0,1]，用透明度与线宽把「关联强弱」可视化。
-      const alpha = 0.15 + edge.weight * 0.5;
-      graphics.lineStyle(1.5 + edge.weight * 2.5, 0x3b82f6, alpha);
+      const relation = typeof edge.meta?.relation === "string" ? edge.meta.relation : null;
+      const baseWidth = relation === "prerequisite" ? 2.2 : relation === "related" ? 1.1 : 1.5;
+      const width = baseWidth + edge.weight * (relation === "prerequisite" ? 2.6 : 1.8);
+      const color = relation === "prerequisite" ? 0xd9a441 : relation === "related" ? 0x3b82f6 : 0x3b82f6;
+      const alpha = (relation === "prerequisite" ? 0.2 : 0.12) + edge.weight * 0.45;
+      graphics.lineStyle(width, color, alpha);
       graphics.lineBetween(src.x, src.y, dst.x, dst.y);
     }
 
@@ -209,6 +321,14 @@ export class KnowledgeMapScene extends Phaser.Scene {
         circle.setStrokeStyle(4, COLORS.selectedRing, 1);
       }
       circle.setInteractive({ useHandCursor: node.state !== "unexplored" });
+
+      // 模块色核心点：节点中央的小圆点标记所属模块（12 模块 12 色）。
+      // 战争迷雾优先于模块信息：unexplored 节点不画——迷雾里连模块归属都不可见。
+      const moduleKey = metaModule(node);
+      if (moduleKey !== null && node.state !== "unexplored") {
+        const dot = this.add.circle(x, y, 8, moduleColors.get(moduleKey) ?? 0x94a3b8, 1);
+        this.nodeObjects.push(dot);
+      }
 
       circle.on("pointerover", () => {
         gameBridge.emit("node:hover", { knowledgePointId: node.id });

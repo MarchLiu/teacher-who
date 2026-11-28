@@ -16,15 +16,31 @@
  */
 import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
+import { sql } from "kysely";
 import { z } from "zod";
 import { exploreInputSchema } from "@teacher/shared";
 import { ExploreError, exploreKnowledge, loadStudentMap } from "../exploration/service.js";
 
 const studentParamsSchema = z.object({ id: z.coerce.number().int().positive() });
 
-/** 解析学生默认图谱：当前约定为 id 最小的一份（见文件头注释）。 */
+/**
+ * 解析学生默认图谱。
+ * 优先取 meta->>'role' = 'primary' 的图谱（导入器灌入的正式知识地图，
+ * 如 gaokao-math-v1）；没有 primary 时回退到 id 最小的一份（demo-graph
+ * 时代的旧行为）。多份 primary 取 id 最小——导入器只建一份，手工建多份
+ * 属于数据错误，但行为仍可预测。
+ */
 async function resolveDefaultGraphId(db: FastifyInstance["db"]): Promise<number | null> {
-  const graph = await db.selectFrom("graph").select("id").orderBy("id").limit(1).executeTakeFirst();
+  // 注意 NULL 陷阱：meta->>'role' 为 NULL 时 (NULL) = 'primary' 结果是 NULL，
+  // 而 PostgreSQL 的 DESC 默认 NULLS FIRST——必须用 COALESCE 把 NULL 收敛为 false，
+  // 否则没有 role 的图谱（demo-graph）会排到 primary 前面。
+  const graph = await db
+    .selectFrom("graph")
+    .select("id")
+    .orderBy(sql`COALESCE((meta->>'role') = 'primary', false)`, "desc")
+    .orderBy("id")
+    .limit(1)
+    .executeTakeFirst();
   return graph?.id ?? null;
 }
 

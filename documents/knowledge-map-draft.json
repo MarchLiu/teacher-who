@@ -1,0 +1,2473 @@
+{
+ "schemaVersion": 1,
+ "kind": "teacher-who/knowledge-map-draft",
+ "generatedAt": "2026-11-28",
+ "source": "documents/高考数学真题考点与高频考点分析.docx",
+ "note": "nodes 对齐 knowledgePointSchema 的 key+meta 形状（id/时间戳由导入器生成）；edges 用 srcKey/dstKey 表达，导入时解析为数值 id 后符合 createKnowledgeEdgeInputSchema（weight∈[0,1]）",
+ "modules": [
+  {
+   "key": "sets-logic-complex",
+   "name": "集合、逻辑用语与复数",
+   "topicNo": "01"
+  },
+  {
+   "key": "plane-vectors",
+   "name": "平面向量",
+   "topicNo": "02"
+  },
+  {
+   "key": "trig-triangle",
+   "name": "三角函数与解三角形",
+   "topicNo": "03"
+  },
+  {
+   "key": "sequences",
+   "name": "数列",
+   "topicNo": "04"
+  },
+  {
+   "key": "line-circle",
+   "name": "直线与圆",
+   "topicNo": "05"
+  },
+  {
+   "key": "inequalities",
+   "name": "不等式",
+   "topicNo": "06"
+  },
+  {
+   "key": "functions",
+   "name": "函数",
+   "topicNo": "07"
+  },
+  {
+   "key": "derivatives",
+   "name": "导数及其应用",
+   "topicNo": "08"
+  },
+  {
+   "key": "conic-sections",
+   "name": "圆锥曲线",
+   "topicNo": "09"
+  },
+  {
+   "key": "counting",
+   "name": "计数原理",
+   "topicNo": "10"
+  },
+  {
+   "key": "stats-probability",
+   "name": "统计与概率",
+   "topicNo": "11"
+  },
+  {
+   "key": "solid-geometry",
+   "name": "立体几何与空间向量",
+   "topicNo": "12"
+  }
+ ],
+ "nodes": [
+  {
+   "key": "set-operations",
+   "meta": {
+    "name": "集合的交并补运算",
+    "module": "sets-logic-complex",
+    "moduleName": "集合、逻辑用语与复数",
+    "topicNo": "01",
+    "category": "knowledge-point",
+    "tags": [
+     "集合、逻辑用语与复数",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 7,
+     "topics": "01、03",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "交集、并集、补集混合运算，高考第1题常客"
+   }
+  },
+  {
+   "key": "set-universe-complement",
+   "meta": {
+    "name": "全集与补集",
+    "module": "sets-logic-complex",
+    "moduleName": "集合、逻辑用语与复数",
+    "topicNo": "01",
+    "category": "knowledge-point",
+    "tags": [
+     "集合、逻辑用语与复数",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 6,
+     "topics": "01、07",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "全集语境下的补集求解"
+   }
+  },
+  {
+   "key": "sufficient-necessary",
+   "meta": {
+    "name": "充分条件与必要条件",
+    "module": "sets-logic-complex",
+    "moduleName": "集合、逻辑用语与复数",
+    "topicNo": "01",
+    "category": "knowledge-point",
+    "tags": [
+     "集合、逻辑用语与复数",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 23,
+     "topics": "01、02、03、04、07、08、12",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "充要条件判断，全部考点中频次第一（23 题次）"
+   }
+  },
+  {
+   "key": "complex-arithmetic",
+   "meta": {
+    "name": "复数四则运算",
+    "module": "sets-logic-complex",
+    "moduleName": "集合、逻辑用语与复数",
+    "topicNo": "01",
+    "category": "knowledge-point",
+    "tags": [
+     "集合、逻辑用语与复数",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 5,
+     "topics": "01",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "复数加减乘除与乘方，除法为最高频形式"
+   }
+  },
+  {
+   "key": "new-definition-reading",
+   "meta": {
+    "name": "新定义理解",
+    "module": "sets-logic-complex",
+    "moduleName": "集合、逻辑用语与复数",
+    "topicNo": "01",
+    "category": "knowledge-point",
+    "tags": [
+     "集合、逻辑用语与复数",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 23,
+     "topics": "01、03、04、07、08、12",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "读懂题目自定义的新概念/新运算并迁移应用，跨专题通用能力（23 题次）"
+   }
+  },
+  {
+   "key": "vector-basic-theorem",
+   "meta": {
+    "name": "平面向量基本定理",
+    "module": "plane-vectors",
+    "moduleName": "平面向量",
+    "topicNo": "02",
+    "category": "knowledge-point",
+    "tags": [
+     "平面向量",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 4,
+     "topics": "02",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "用基底表示平面内任意向量"
+   }
+  },
+  {
+   "key": "vector-dot-product",
+   "meta": {
+    "name": "向量数量积公式",
+    "module": "plane-vectors",
+    "moduleName": "平面向量",
+    "topicNo": "02",
+    "category": "knowledge-point",
+    "tags": [
+     "平面向量",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 9,
+     "topics": "02、03",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "数量积定义、坐标运算与夹角"
+   }
+  },
+  {
+   "key": "vector-modulus",
+   "meta": {
+    "name": "向量模的计算",
+    "module": "plane-vectors",
+    "moduleName": "平面向量",
+    "topicNo": "02",
+    "category": "knowledge-point",
+    "tags": [
+     "平面向量",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 4,
+     "topics": "02",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "模长公式与模的平方即数量积"
+   }
+  },
+  {
+   "key": "vector-parallel-condition",
+   "meta": {
+    "name": "向量平行的坐标条件",
+    "module": "plane-vectors",
+    "moduleName": "平面向量",
+    "topicNo": "02",
+    "category": "knowledge-point",
+    "tags": [
+     "平面向量",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 6,
+     "topics": "01、02",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "共线向量坐标判据"
+   }
+  },
+  {
+   "key": "vector-perp-condition",
+   "meta": {
+    "name": "向量垂直的坐标条件",
+    "module": "plane-vectors",
+    "moduleName": "平面向量",
+    "topicNo": "02",
+    "category": "knowledge-point",
+    "tags": [
+     "平面向量",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 4,
+     "topics": "01、02",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "垂直向量数量积为零的坐标判据"
+   }
+  },
+  {
+   "key": "trig-same-angle",
+   "meta": {
+    "name": "同角三角函数基本关系",
+    "module": "trig-triangle",
+    "moduleName": "三角函数与解三角形",
+    "topicNo": "03",
+    "category": "knowledge-point",
+    "tags": [
+     "三角函数与解三角形",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 7,
+     "topics": "03",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "sin²+cos²=1 及商数关系"
+   }
+  },
+  {
+   "key": "trig-sum-diff",
+   "meta": {
+    "name": "两角和与差的三角公式",
+    "module": "trig-triangle",
+    "moduleName": "三角函数与解三角形",
+    "topicNo": "03",
+    "category": "knowledge-point",
+    "tags": [
+     "三角函数与解三角形",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 1,
+     "topics": "03",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "和差角公式（含正弦余弦正切）"
+   }
+  },
+  {
+   "key": "trig-double-angle",
+   "meta": {
+    "name": "二倍角公式",
+    "module": "trig-triangle",
+    "moduleName": "三角函数与解三角形",
+    "topicNo": "03",
+    "category": "knowledge-point",
+    "tags": [
+     "三角函数与解三角形",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 6,
+     "topics": "03",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "二倍角正弦余弦公式及降幂变形"
+   }
+  },
+  {
+   "key": "trig-aux-angle",
+   "meta": {
+    "name": "辅助角公式",
+    "module": "trig-triangle",
+    "moduleName": "三角函数与解三角形",
+    "topicNo": "03",
+    "category": "knowledge-point",
+    "tags": [
+     "三角函数与解三角形",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 4,
+     "topics": "03",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "a sin x + b cos x 合一变形"
+   }
+  },
+  {
+   "key": "trig-period",
+   "meta": {
+    "name": "三角函数最小正周期",
+    "module": "trig-triangle",
+    "moduleName": "三角函数与解三角形",
+    "topicNo": "03",
+    "category": "knowledge-point",
+    "tags": [
+     "三角函数与解三角形",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 12,
+     "topics": "03、07、08",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "y=A sin(ωx+φ) 的周期公式"
+   }
+  },
+  {
+   "key": "trig-extremum",
+   "meta": {
+    "name": "三角函数最值",
+    "module": "trig-triangle",
+    "moduleName": "三角函数与解三角形",
+    "topicNo": "03",
+    "category": "knowledge-point",
+    "tags": [
+     "三角函数与解三角形",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 5,
+     "topics": "03",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "三角函数在区间上的最值与值域"
+   }
+  },
+  {
+   "key": "sine-rule",
+   "meta": {
+    "name": "正弦定理",
+    "module": "trig-triangle",
+    "moduleName": "三角函数与解三角形",
+    "topicNo": "03",
+    "category": "knowledge-point",
+    "tags": [
+     "三角函数与解三角形",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 13,
+     "topics": "02、03",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "解三角形核心工具（13 题次）"
+   }
+  },
+  {
+   "key": "cosine-rule",
+   "meta": {
+    "name": "余弦定理",
+    "module": "trig-triangle",
+    "moduleName": "三角函数与解三角形",
+    "topicNo": "03",
+    "category": "knowledge-point",
+    "tags": [
+     "三角函数与解三角形",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 11,
+     "topics": "02、03",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "解三角形核心工具（11 题次）"
+   }
+  },
+  {
+   "key": "triangle-area",
+   "meta": {
+    "name": "三角形面积公式",
+    "module": "trig-triangle",
+    "moduleName": "三角函数与解三角形",
+    "topicNo": "03",
+    "category": "knowledge-point",
+    "tags": [
+     "三角函数与解三角形",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 15,
+     "topics": "03、04、08、09、12",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "S=½ab sin C，跨专题高频（15 题次）"
+   }
+  },
+  {
+   "key": "arith-seq-def",
+   "meta": {
+    "name": "等差数列及其通项",
+    "module": "sequences",
+    "moduleName": "数列",
+    "topicNo": "04",
+    "category": "knowledge-point",
+    "tags": [
+     "数列",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 8,
+     "topics": "04、10",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "等差数列定义、通项与等差中项"
+   }
+  },
+  {
+   "key": "arith-seq-sum",
+   "meta": {
+    "name": "等差数列前 n 项和",
+    "module": "sequences",
+    "moduleName": "数列",
+    "topicNo": "04",
+    "category": "knowledge-point",
+    "tags": [
+     "数列",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 11,
+     "topics": "04",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "Sn 公式及性质应用（11 题次）"
+   }
+  },
+  {
+   "key": "geom-seq-def",
+   "meta": {
+    "name": "等比数列及其通项",
+    "module": "sequences",
+    "moduleName": "数列",
+    "topicNo": "04",
+    "category": "knowledge-point",
+    "tags": [
+     "数列",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 11,
+     "topics": "04、10、12",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "等比数列定义与通项（11 题次）"
+   }
+  },
+  {
+   "key": "geom-seq-sum",
+   "meta": {
+    "name": "等比数列前 n 项和",
+    "module": "sequences",
+    "moduleName": "数列",
+    "topicNo": "04",
+    "category": "knowledge-point",
+    "tags": [
+     "数列",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 6,
+     "topics": "04",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "Sn 公式与公比讨论"
+   }
+  },
+  {
+   "key": "seq-sn-an",
+   "meta": {
+    "name": "前 n 项和与通项的关系",
+    "module": "sequences",
+    "moduleName": "数列",
+    "topicNo": "04",
+    "category": "knowledge-point",
+    "tags": [
+     "数列",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 3,
+     "topics": "04",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "an=Sn−Sn−1 的转化"
+   }
+  },
+  {
+   "key": "seq-summation",
+   "meta": {
+    "name": "数列求和方法",
+    "module": "sequences",
+    "moduleName": "数列",
+    "topicNo": "04",
+    "category": "knowledge-point",
+    "tags": [
+     "数列",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 3,
+     "topics": "04、08",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "裂项、错位相减、分组求和"
+   }
+  },
+  {
+   "key": "point-line-distance",
+   "meta": {
+    "name": "点到直线的距离公式",
+    "module": "line-circle",
+    "moduleName": "直线与圆",
+    "topicNo": "05",
+    "category": "knowledge-point",
+    "tags": [
+     "直线与圆",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 12,
+     "topics": "05、09",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "距离公式，解析几何通用工具（12 题次）"
+   }
+  },
+  {
+   "key": "circle-equation",
+   "meta": {
+    "name": "圆的方程",
+    "module": "line-circle",
+    "moduleName": "直线与圆",
+    "topicNo": "05",
+    "category": "knowledge-point",
+    "tags": [
+     "直线与圆",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 4,
+     "topics": "05、07、09",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "标准方程与一般方程"
+   }
+  },
+  {
+   "key": "circle-chord-length",
+   "meta": {
+    "name": "圆的弦长公式",
+    "module": "line-circle",
+    "moduleName": "直线与圆",
+    "topicNo": "05",
+    "category": "knowledge-point",
+    "tags": [
+     "直线与圆",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 6,
+     "topics": "04、05、08",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "垂径定理与弦长计算"
+   }
+  },
+  {
+   "key": "ineq-quadratic",
+   "meta": {
+    "name": "一元二次不等式解法",
+    "module": "inequalities",
+    "moduleName": "不等式",
+    "topicNo": "06",
+    "category": "knowledge-point",
+    "tags": [
+     "不等式",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 5,
+     "topics": "01、06",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "结合二次函数图像求解集"
+   }
+  },
+  {
+   "key": "ineq-amgm",
+   "meta": {
+    "name": "基本不等式求最值",
+    "module": "inequalities",
+    "moduleName": "不等式",
+    "topicNo": "06",
+    "category": "knowledge-point",
+    "tags": [
+     "不等式",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 7,
+     "topics": "03、06",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "均值不等式求最值（注意一正二定三相等）"
+   }
+  },
+  {
+   "key": "ineq-always-holds",
+   "meta": {
+    "name": "不等式恒成立问题",
+    "module": "inequalities",
+    "moduleName": "不等式",
+    "topicNo": "06",
+    "category": "knowledge-point",
+    "tags": [
+     "不等式",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 10,
+     "topics": "02、04、06、07、08",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "恒成立求参数范围（10 题次）"
+   }
+  },
+  {
+   "key": "ineq-proof",
+   "meta": {
+    "name": "不等式证明",
+    "module": "inequalities",
+    "moduleName": "不等式",
+    "topicNo": "06",
+    "category": "knowledge-point",
+    "tags": [
+     "不等式",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 8,
+     "topics": "06、07、08",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "作差/作商/放缩/构造函数证明"
+   }
+  },
+  {
+   "key": "ineq-solution-set",
+   "meta": {
+    "name": "不等式解集",
+    "module": "inequalities",
+    "moduleName": "不等式",
+    "topicNo": "06",
+    "category": "knowledge-point",
+    "tags": [
+     "不等式",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 6,
+     "topics": "01、06、08",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "各类不等式解集的区间表示"
+   }
+  },
+  {
+   "key": "func-domain-range",
+   "meta": {
+    "name": "函数定义域与值域",
+    "module": "functions",
+    "moduleName": "函数",
+    "topicNo": "07",
+    "category": "knowledge-point",
+    "tags": [
+     "函数",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 2,
+     "topics": "01、07",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "求定义域与值域的基本方法"
+   }
+  },
+  {
+   "key": "func-monotonicity",
+   "meta": {
+    "name": "函数单调性",
+    "module": "functions",
+    "moduleName": "函数",
+    "topicNo": "07",
+    "category": "knowledge-point",
+    "tags": [
+     "函数",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 15,
+     "topics": "01、03、07、08",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "单调性判断、证明与应用（15 题次）"
+   }
+  },
+  {
+   "key": "func-even",
+   "meta": {
+    "name": "偶函数",
+    "module": "functions",
+    "moduleName": "函数",
+    "topicNo": "07",
+    "category": "knowledge-point",
+    "tags": [
+     "函数",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 18,
+     "topics": "01、03、07、08",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "偶函数定义与图像对称性（18 题次）"
+   }
+  },
+  {
+   "key": "func-odd",
+   "meta": {
+    "name": "奇函数",
+    "module": "functions",
+    "moduleName": "函数",
+    "topicNo": "07",
+    "category": "knowledge-point",
+    "tags": [
+     "函数",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 6,
+     "topics": "07、08",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "奇函数定义与图像对称性"
+   }
+  },
+  {
+   "key": "func-zero",
+   "meta": {
+    "name": "函数零点",
+    "module": "functions",
+    "moduleName": "函数",
+    "topicNo": "07",
+    "category": "knowledge-point",
+    "tags": [
+     "函数",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 15,
+     "topics": "01、03、07、08、09",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "零点存在性定理与零点个数（15 题次）"
+   }
+  },
+  {
+   "key": "func-piecewise",
+   "meta": {
+    "name": "分段函数",
+    "module": "functions",
+    "moduleName": "函数",
+    "topicNo": "07",
+    "category": "knowledge-point",
+    "tags": [
+     "函数",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 9,
+     "topics": "01、02、03、07",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "分段函数求值、图像与性质"
+   }
+  },
+  {
+   "key": "func-extremum",
+   "meta": {
+    "name": "函数最值",
+    "module": "functions",
+    "moduleName": "函数",
+    "topicNo": "07",
+    "category": "knowledge-point",
+    "tags": [
+     "函数",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 7,
+     "topics": "07、08",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "函数在区间上的最值问题"
+   }
+  },
+  {
+   "key": "func-graph",
+   "meta": {
+    "name": "函数图像识别与变换",
+    "module": "functions",
+    "moduleName": "函数",
+    "topicNo": "07",
+    "category": "knowledge-point",
+    "tags": [
+     "函数",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 5,
+     "topics": "03、07",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "图像平移对称变换与识图"
+   }
+  },
+  {
+   "key": "func-graph-intersect",
+   "meta": {
+    "name": "函数图像交点",
+    "module": "functions",
+    "moduleName": "函数",
+    "topicNo": "07",
+    "category": "knowledge-point",
+    "tags": [
+     "函数",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 9,
+     "topics": "03、07、08",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "两图像交点与方程根的转化"
+   }
+  },
+  {
+   "key": "func-extremum-problem",
+   "meta": {
+    "name": "最值问题",
+    "module": "functions",
+    "moduleName": "函数",
+    "topicNo": "07",
+    "category": "knowledge-point",
+    "tags": [
+     "函数",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 15,
+     "topics": "02、04、05、06、08、09、12",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "跨专题通用最值求解意识（15 题次）"
+   }
+  },
+  {
+   "key": "param-range",
+   "meta": {
+    "name": "参数范围问题",
+    "module": "functions",
+    "moduleName": "函数",
+    "topicNo": "07",
+    "category": "knowledge-point",
+    "tags": [
+     "函数",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 17,
+     "topics": "06、07、08、09",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "含参问题求参数取值范围（17 题次，跨专题题型）"
+   }
+  },
+  {
+   "key": "deriv-computation",
+   "meta": {
+    "name": "导数的计算",
+    "module": "derivatives",
+    "moduleName": "导数及其应用",
+    "topicNo": "08",
+    "category": "knowledge-point",
+    "tags": [
+     "导数及其应用",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 2,
+     "topics": "04、08",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "基本初等函数求导与四则/复合法则"
+   }
+  },
+  {
+   "key": "deriv-geom-meaning",
+   "meta": {
+    "name": "导数的几何意义",
+    "module": "derivatives",
+    "moduleName": "导数及其应用",
+    "topicNo": "08",
+    "category": "knowledge-point",
+    "tags": [
+     "导数及其应用",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 5,
+     "topics": "03、06、08",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "导数即切线斜率"
+   }
+  },
+  {
+   "key": "tangent-line",
+   "meta": {
+    "name": "切线方程",
+    "module": "derivatives",
+    "moduleName": "导数及其应用",
+    "topicNo": "08",
+    "category": "knowledge-point",
+    "tags": [
+     "导数及其应用",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 12,
+     "topics": "08",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "过点/在某点处切线方程（12 题次）"
+   }
+  },
+  {
+   "key": "deriv-monotonicity",
+   "meta": {
+    "name": "利用导数研究单调性",
+    "module": "derivatives",
+    "moduleName": "导数及其应用",
+    "topicNo": "08",
+    "category": "knowledge-point",
+    "tags": [
+     "导数及其应用",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 15,
+     "topics": "01、03、07、08",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "导数符号与单调区间"
+   }
+  },
+  {
+   "key": "deriv-extremum",
+   "meta": {
+    "name": "函数极值与极值点",
+    "module": "derivatives",
+    "moduleName": "导数及其应用",
+    "topicNo": "08",
+    "category": "knowledge-point",
+    "tags": [
+     "导数及其应用",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 15,
+     "topics": "07、08",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "极值点判定与求解（15 题次）"
+   }
+  },
+  {
+   "key": "deriv-maxmin",
+   "meta": {
+    "name": "利用导数求最值",
+    "module": "derivatives",
+    "moduleName": "导数及其应用",
+    "topicNo": "08",
+    "category": "knowledge-point",
+    "tags": [
+     "导数及其应用",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 7,
+     "topics": "07、08",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "闭区间上最值的导数方法"
+   }
+  },
+  {
+   "key": "deriv-ineq-proof",
+   "meta": {
+    "name": "利用导数证明不等式",
+    "module": "derivatives",
+    "moduleName": "导数及其应用",
+    "topicNo": "08",
+    "category": "knowledge-point",
+    "tags": [
+     "导数及其应用",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 8,
+     "topics": "06、07、08",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "构造函数利用单调性证明不等式"
+   }
+  },
+  {
+   "key": "deriv-param-discussion",
+   "meta": {
+    "name": "含参导数问题",
+    "module": "derivatives",
+    "moduleName": "导数及其应用",
+    "topicNo": "08",
+    "category": "knowledge-point",
+    "tags": [
+     "导数及其应用",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 17,
+     "topics": "06、07、08、09",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "含参单调性/极值讨论"
+   }
+  },
+  {
+   "key": "ellipse-standard",
+   "meta": {
+    "name": "椭圆标准方程",
+    "module": "conic-sections",
+    "moduleName": "圆锥曲线",
+    "topicNo": "09",
+    "category": "knowledge-point",
+    "tags": [
+     "圆锥曲线",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 6,
+     "topics": "02、09",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "椭圆定义与标准方程"
+   }
+  },
+  {
+   "key": "ellipse-eccentricity",
+   "meta": {
+    "name": "椭圆离心率",
+    "module": "conic-sections",
+    "moduleName": "圆锥曲线",
+    "topicNo": "09",
+    "category": "knowledge-point",
+    "tags": [
+     "圆锥曲线",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 13,
+     "topics": "05、09",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "e=c/a 求解与范围（13 题次）"
+   }
+  },
+  {
+   "key": "hyperbola-standard",
+   "meta": {
+    "name": "双曲线标准方程",
+    "module": "conic-sections",
+    "moduleName": "圆锥曲线",
+    "topicNo": "09",
+    "category": "knowledge-point",
+    "tags": [
+     "圆锥曲线",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 2,
+     "topics": "04、09",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "双曲线定义与标准方程"
+   }
+  },
+  {
+   "key": "hyperbola-eccentricity",
+   "meta": {
+    "name": "双曲线离心率",
+    "module": "conic-sections",
+    "moduleName": "圆锥曲线",
+    "topicNo": "09",
+    "category": "knowledge-point",
+    "tags": [
+     "圆锥曲线",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 9,
+     "topics": "09",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "e=c/a>1 的求解（9 题次）"
+   }
+  },
+  {
+   "key": "parabola-def",
+   "meta": {
+    "name": "抛物线的定义",
+    "module": "conic-sections",
+    "moduleName": "圆锥曲线",
+    "topicNo": "09",
+    "category": "knowledge-point",
+    "tags": [
+     "圆锥曲线",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 4,
+     "topics": "05、09",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "到焦点与准线等距"
+   }
+  },
+  {
+   "key": "parabola-focus-directrix",
+   "meta": {
+    "name": "抛物线的焦点与准线",
+    "module": "conic-sections",
+    "moduleName": "圆锥曲线",
+    "topicNo": "09",
+    "category": "knowledge-point",
+    "tags": [
+     "圆锥曲线",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 4,
+     "topics": "09",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "焦点坐标、准线方程与焦半径"
+   }
+  },
+  {
+   "key": "line-conic-intersect",
+   "meta": {
+    "name": "直线与圆锥曲线相交",
+    "module": "conic-sections",
+    "moduleName": "圆锥曲线",
+    "topicNo": "09",
+    "category": "knowledge-point",
+    "tags": [
+     "圆锥曲线",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 8,
+     "topics": "09",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "联立消元、弦长、中点弦问题"
+   }
+  },
+  {
+   "key": "counting-principles",
+   "meta": {
+    "name": "分类加法与分步乘法计数原理",
+    "module": "counting",
+    "moduleName": "计数原理",
+    "topicNo": "10",
+    "category": "knowledge-point",
+    "tags": [
+     "计数原理",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 4,
+     "topics": "10、11",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "两个计数原理"
+   }
+  },
+  {
+   "key": "permutation",
+   "meta": {
+    "name": "排列数公式",
+    "module": "counting",
+    "moduleName": "计数原理",
+    "topicNo": "10",
+    "category": "knowledge-point",
+    "tags": [
+     "计数原理",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 4,
+     "topics": "10、11",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "排列与排列数"
+   }
+  },
+  {
+   "key": "combination",
+   "meta": {
+    "name": "组合数公式",
+    "module": "counting",
+    "moduleName": "计数原理",
+    "topicNo": "10",
+    "category": "knowledge-point",
+    "tags": [
+     "计数原理",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 3,
+     "topics": "10",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "组合与组合数"
+   }
+  },
+  {
+   "key": "binomial-theorem",
+   "meta": {
+    "name": "二项式定理通项公式",
+    "module": "counting",
+    "moduleName": "计数原理",
+    "topicNo": "10",
+    "category": "knowledge-point",
+    "tags": [
+     "计数原理",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 9,
+     "topics": "10",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "通项公式求特定项（9 题次）"
+   }
+  },
+  {
+   "key": "classical-probability",
+   "meta": {
+    "name": "古典概型概率",
+    "module": "stats-probability",
+    "moduleName": "统计与概率",
+    "topicNo": "11",
+    "category": "knowledge-point",
+    "tags": [
+     "统计与概率",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 18,
+     "topics": "04、07、10、11",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "等可能事件概率（18 题次，概率第一高频）"
+   }
+  },
+  {
+   "key": "conditional-probability",
+   "meta": {
+    "name": "条件概率",
+    "module": "stats-probability",
+    "moduleName": "统计与概率",
+    "topicNo": "11",
+    "category": "knowledge-point",
+    "tags": [
+     "统计与概率",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 5,
+     "topics": "10、11",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "P(B|A) 的计算"
+   }
+  },
+  {
+   "key": "independent-events",
+   "meta": {
+    "name": "相互独立事件",
+    "module": "stats-probability",
+    "moduleName": "统计与概率",
+    "topicNo": "11",
+    "category": "knowledge-point",
+    "tags": [
+     "统计与概率",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 3,
+     "topics": "11",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "独立性判断与乘法公式"
+   }
+  },
+  {
+   "key": "independent-repeated-trials",
+   "meta": {
+    "name": "独立重复试验与二项分布",
+    "module": "stats-probability",
+    "moduleName": "统计与概率",
+    "topicNo": "11",
+    "category": "knowledge-point",
+    "tags": [
+     "统计与概率",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 3,
+     "topics": "11",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "n 次独立重复试验与二项分布"
+   }
+  },
+  {
+   "key": "distribution-list",
+   "meta": {
+    "name": "离散型随机变量分布列",
+    "module": "stats-probability",
+    "moduleName": "统计与概率",
+    "topicNo": "11",
+    "category": "knowledge-point",
+    "tags": [
+     "统计与概率",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 4,
+     "topics": "11",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "分布列的列写与性质"
+   }
+  },
+  {
+   "key": "math-expectation",
+   "meta": {
+    "name": "数学期望",
+    "module": "stats-probability",
+    "moduleName": "统计与概率",
+    "topicNo": "11",
+    "category": "knowledge-point",
+    "tags": [
+     "统计与概率",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 8,
+     "topics": "11",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "期望计算与性质（8 题次）"
+   }
+  },
+  {
+   "key": "mean-statistics",
+   "meta": {
+    "name": "平均数与方差",
+    "module": "stats-probability",
+    "moduleName": "统计与概率",
+    "topicNo": "11",
+    "category": "knowledge-point",
+    "tags": [
+     "统计与概率",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 8,
+     "topics": "10、11",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "样本均值、方差与标准差"
+   }
+  },
+  {
+   "key": "correlation-regression",
+   "meta": {
+    "name": "相关系数与回归方程",
+    "module": "stats-probability",
+    "moduleName": "统计与概率",
+    "topicNo": "11",
+    "category": "knowledge-point",
+    "tags": [
+     "统计与概率",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 5,
+     "topics": "07、11",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "散点图、相关系数与线性回归"
+   }
+  },
+  {
+   "key": "contingency-independence",
+   "meta": {
+    "name": "列联表与独立性检验",
+    "module": "stats-probability",
+    "moduleName": "统计与概率",
+    "topicNo": "11",
+    "category": "knowledge-point",
+    "tags": [
+     "统计与概率",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 2,
+     "topics": "11",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "2×2 列联表与卡方检验"
+   }
+  },
+  {
+   "key": "line-plane-parallel",
+   "meta": {
+    "name": "线面平行的判定",
+    "module": "solid-geometry",
+    "moduleName": "立体几何与空间向量",
+    "topicNo": "12",
+    "category": "knowledge-point",
+    "tags": [
+     "立体几何与空间向量",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 9,
+     "topics": "12",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "判定定理与性质定理（9 题次）"
+   }
+  },
+  {
+   "key": "line-plane-perp",
+   "meta": {
+    "name": "线面垂直的判定",
+    "module": "solid-geometry",
+    "moduleName": "立体几何与空间向量",
+    "topicNo": "12",
+    "category": "knowledge-point",
+    "tags": [
+     "立体几何与空间向量",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 10,
+     "topics": "12",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "判定定理与性质定理（10 题次）"
+   }
+  },
+  {
+   "key": "dihedral-angle",
+   "meta": {
+    "name": "二面角",
+    "module": "solid-geometry",
+    "moduleName": "立体几何与空间向量",
+    "topicNo": "12",
+    "category": "knowledge-point",
+    "tags": [
+     "立体几何与空间向量",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 13,
+     "topics": "12",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "二面角的平面角作法与计算（13 题次，立几第一高频）"
+   }
+  },
+  {
+   "key": "line-plane-angle",
+   "meta": {
+    "name": "直线与平面所成角",
+    "module": "solid-geometry",
+    "moduleName": "立体几何与空间向量",
+    "topicNo": "12",
+    "category": "knowledge-point",
+    "tags": [
+     "立体几何与空间向量",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 7,
+     "topics": "12",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "线面角的定义与计算"
+   }
+  },
+  {
+   "key": "skew-line-angle",
+   "meta": {
+    "name": "异面直线所成角",
+    "module": "solid-geometry",
+    "moduleName": "立体几何与空间向量",
+    "topicNo": "12",
+    "category": "knowledge-point",
+    "tags": [
+     "立体几何与空间向量",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 3,
+     "topics": "12",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "平移法求异面直线角"
+   }
+  },
+  {
+   "key": "point-plane-distance",
+   "meta": {
+    "name": "点到平面的距离",
+    "module": "solid-geometry",
+    "moduleName": "立体几何与空间向量",
+    "topicNo": "12",
+    "category": "knowledge-point",
+    "tags": [
+     "立体几何与空间向量",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 2,
+     "topics": "12",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "等体积法或向量法求点面距"
+   }
+  },
+  {
+   "key": "pyramid-volume",
+   "meta": {
+    "name": "棱锥体积公式",
+    "module": "solid-geometry",
+    "moduleName": "立体几何与空间向量",
+    "topicNo": "12",
+    "category": "knowledge-point",
+    "tags": [
+     "立体几何与空间向量",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 6,
+     "topics": "03、12",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "V=⅓Sh，常与其他知识综合"
+   }
+  },
+  {
+   "key": "space-vector",
+   "meta": {
+    "name": "空间向量及其应用",
+    "module": "solid-geometry",
+    "moduleName": "立体几何与空间向量",
+    "topicNo": "12",
+    "category": "knowledge-point",
+    "tags": [
+     "立体几何与空间向量",
+     "高考数学"
+    ],
+    "frequency": {
+     "count": 2,
+     "topics": "01、12",
+     "source": "2024—2026 高考数学真题分类汇编（454 题）"
+    },
+    "description": "建系用向量法解立体几何"
+   }
+  }
+ ],
+ "edges": [
+  {
+   "srcKey": "func-domain-range",
+   "dstKey": "func-monotonicity",
+   "weight": 0.85,
+   "meta": {
+    "relationType": "prerequisite",
+    "rationale": "定义域是研究一切函数性质的前提；单调性判断必先明确区间",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "func-monotonicity",
+   "dstKey": "func-extremum",
+   "weight": 0.9,
+   "meta": {
+    "relationType": "prerequisite",
+    "rationale": "单调性是求最值的根本依据，文档中两者高频同现（15/7）",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "func-monotonicity",
+   "dstKey": "deriv-monotonicity",
+   "weight": 0.9,
+   "meta": {
+    "relationType": "prerequisite",
+    "rationale": "导数法是单调性定义的升级，教材编排严格前后相续",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "func-even",
+   "dstKey": "func-odd",
+   "weight": 0.8,
+   "meta": {
+    "relationType": "related",
+    "rationale": "奇偶性成对教学、图像对称性互为对照，常同题考查",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "func-piecewise",
+   "dstKey": "func-zero",
+   "weight": 0.7,
+   "meta": {
+    "relationType": "related",
+    "rationale": "分段函数求零点/交点是高频题型组合",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "func-zero",
+   "dstKey": "func-graph-intersect",
+   "weight": 0.85,
+   "meta": {
+    "relationType": "related",
+    "rationale": "零点个数问题常转化为两图像交点，文档中两者均 15/9 高频",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "func-graph",
+   "dstKey": "func-zero",
+   "weight": 0.6,
+   "meta": {
+    "relationType": "related",
+    "rationale": "识图能力支撑零点判断",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "new-definition-reading",
+   "dstKey": "func-zero",
+   "weight": 0.5,
+   "meta": {
+    "relationType": "related",
+    "rationale": "新定义题常以函数零点/性质为载体（专题01 考点02-11 等实例）",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "deriv-computation",
+   "dstKey": "deriv-geom-meaning",
+   "weight": 0.9,
+   "meta": {
+    "relationType": "prerequisite",
+    "rationale": "会求导才谈得上用导数几何意义",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "deriv-geom-meaning",
+   "dstKey": "tangent-line",
+   "weight": 0.95,
+   "meta": {
+    "relationType": "prerequisite",
+    "rationale": "切线方程=导数几何意义的直接应用，专题08 最高频（12 题次）",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "deriv-computation",
+   "dstKey": "deriv-monotonicity",
+   "weight": 0.9,
+   "meta": {
+    "relationType": "prerequisite",
+    "rationale": "求导是利用导数研究单调性的第一步",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "deriv-monotonicity",
+   "dstKey": "deriv-extremum",
+   "weight": 0.9,
+   "meta": {
+    "relationType": "prerequisite",
+    "rationale": "极值点判定依赖单调性变号，文档中两者在专题08 分列 2/5 位",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "deriv-extremum",
+   "dstKey": "deriv-maxmin",
+   "weight": 0.85,
+   "meta": {
+    "relationType": "prerequisite",
+    "rationale": "最值=极值与端点值比较",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "deriv-monotonicity",
+   "dstKey": "deriv-ineq-proof",
+   "weight": 0.85,
+   "meta": {
+    "relationType": "prerequisite",
+    "rationale": "构造函数证不等式的核心工具就是单调性",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "deriv-param-discussion",
+   "dstKey": "deriv-monotonicity",
+   "weight": 0.8,
+   "meta": {
+    "relationType": "prerequisite",
+    "rationale": "含参讨论本质仍是单调性分析",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "param-range",
+   "dstKey": "deriv-param-discussion",
+   "weight": 0.75,
+   "meta": {
+    "relationType": "related",
+    "rationale": "参数范围题型（17 题次）在导数板块最常落地",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "ineq-always-holds",
+   "dstKey": "deriv-param-discussion",
+   "weight": 0.8,
+   "meta": {
+    "relationType": "related",
+    "rationale": "恒成立求参数范围是导数解答题标准设问（专题08 高频组合）",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "ineq-proof",
+   "dstKey": "deriv-ineq-proof",
+   "weight": 0.8,
+   "meta": {
+    "relationType": "related",
+    "rationale": "不等式证明在导数专题内高频重现（专题08 第 4 位，6 次）",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "trig-same-angle",
+   "dstKey": "trig-double-angle",
+   "weight": 0.8,
+   "meta": {
+    "relationType": "prerequisite",
+    "rationale": "同角关系是一切三角恒等变换的基础",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "trig-sum-diff",
+   "dstKey": "trig-double-angle",
+   "weight": 0.85,
+   "meta": {
+    "relationType": "prerequisite",
+    "rationale": "倍角公式是和角公式的特例推导",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "trig-sum-diff",
+   "dstKey": "trig-aux-angle",
+   "weight": 0.85,
+   "meta": {
+    "relationType": "prerequisite",
+    "rationale": "辅助角公式由和差角公式逆用得到",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "trig-aux-angle",
+   "dstKey": "trig-extremum",
+   "weight": 0.85,
+   "meta": {
+    "relationType": "prerequisite",
+    "rationale": "合一变形后方能用正弦有界性求最值",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "trig-period",
+   "dstKey": "trig-extremum",
+   "weight": 0.6,
+   "meta": {
+    "relationType": "related",
+    "rationale": "y=A sin(ωx+φ) 性质题同时考周期与最值",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "trig-same-angle",
+   "dstKey": "sine-rule",
+   "weight": 0.5,
+   "meta": {
+    "relationType": "prerequisite",
+    "rationale": "三角恒等变换是解三角形的计算基础",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "sine-rule",
+   "dstKey": "triangle-area",
+   "weight": 0.85,
+   "meta": {
+    "relationType": "related",
+    "rationale": "S=½ab sin C 与正弦定理天然同用，文档面积公式 15 题次跨专题",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "cosine-rule",
+   "dstKey": "sine-rule",
+   "weight": 0.85,
+   "meta": {
+    "relationType": "related",
+    "rationale": "解三角形双工具，几乎所有解三角形题二选一或联用",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "cosine-rule",
+   "dstKey": "triangle-area",
+   "weight": 0.8,
+   "meta": {
+    "relationType": "related",
+    "rationale": "已知三边求面积：余弦定理求角再代入面积公式",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "triangle-area",
+   "dstKey": "func-extremum-problem",
+   "weight": 0.5,
+   "meta": {
+    "relationType": "related",
+    "rationale": "面积最值是「最值问题」高频载体（专题05 三角形面积最值）",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "arith-seq-def",
+   "dstKey": "arith-seq-sum",
+   "weight": 0.9,
+   "meta": {
+    "relationType": "prerequisite",
+    "rationale": "通项是求和公式推导与应用的直接前提",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "geom-seq-def",
+   "dstKey": "geom-seq-sum",
+   "weight": 0.9,
+   "meta": {
+    "relationType": "prerequisite",
+    "rationale": "同上，等比体系",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "arith-seq-def",
+   "dstKey": "geom-seq-def",
+   "weight": 0.7,
+   "meta": {
+    "relationType": "related",
+    "rationale": "两类基本数列对照教学，常同卷分别设题",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "seq-sn-an",
+   "dstKey": "arith-seq-def",
+   "weight": 0.6,
+   "meta": {
+    "relationType": "related",
+    "rationale": "Sn 求 an 是判断数列类型的常用入口",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "arith-seq-sum",
+   "dstKey": "seq-summation",
+   "weight": 0.7,
+   "meta": {
+    "relationType": "prerequisite",
+    "rationale": "特殊数列求和先掌握等差等比求和",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "geom-seq-sum",
+   "dstKey": "seq-summation",
+   "weight": 0.7,
+   "meta": {
+    "relationType": "prerequisite",
+    "rationale": "错位相减法的模板就是等比求和推导",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "point-line-distance",
+   "dstKey": "circle-chord-length",
+   "weight": 0.85,
+   "meta": {
+    "relationType": "prerequisite",
+    "rationale": "弦长=2√(r²−d²)，d 即点线距离，专题05 前两位高频组合",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "circle-equation",
+   "dstKey": "circle-chord-length",
+   "weight": 0.75,
+   "meta": {
+    "relationType": "prerequisite",
+    "rationale": "弦长问题需先确定圆的半径与圆心",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "point-line-distance",
+   "dstKey": "line-conic-intersect",
+   "weight": 0.6,
+   "meta": {
+    "relationType": "related",
+    "rationale": "解析几何解答题距离工具通用",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "ellipse-standard",
+   "dstKey": "ellipse-eccentricity",
+   "weight": 0.9,
+   "meta": {
+    "relationType": "prerequisite",
+    "rationale": "离心率 e=c/a 依赖标准方程中的 a,b,c，专题09 前两位",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "hyperbola-standard",
+   "dstKey": "hyperbola-eccentricity",
+   "weight": 0.9,
+   "meta": {
+    "relationType": "prerequisite",
+    "rationale": "同上",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "ellipse-eccentricity",
+   "dstKey": "hyperbola-eccentricity",
+   "weight": 0.8,
+   "meta": {
+    "relationType": "related",
+    "rationale": "两类离心率题型方法互通，常交替考查（13/9 题次）",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "parabola-def",
+   "dstKey": "parabola-focus-directrix",
+   "weight": 0.9,
+   "meta": {
+    "relationType": "prerequisite",
+    "rationale": "定义本身即焦点-准线等距",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "ellipse-standard",
+   "dstKey": "line-conic-intersect",
+   "weight": 0.85,
+   "meta": {
+    "relationType": "prerequisite",
+    "rationale": "直线与椭圆相交（8 题次）必先有椭圆方程",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "trig-aux-angle",
+   "dstKey": "sine-rule",
+   "weight": 0.4,
+   "meta": {
+    "relationType": "related",
+    "rationale": "辅助角变形在解三角形化简中常用",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "ineq-quadratic",
+   "dstKey": "ineq-solution-set",
+   "weight": 0.85,
+   "meta": {
+    "relationType": "prerequisite",
+    "rationale": "一元二次不等式是解集表示的主要训练载体",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "ineq-amgm",
+   "dstKey": "func-extremum-problem",
+   "weight": 0.8,
+   "meta": {
+    "relationType": "related",
+    "rationale": "基本不等式是最值问题两大非导数工具之一",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "ineq-amgm",
+   "dstKey": "ineq-always-holds",
+   "weight": 0.7,
+   "meta": {
+    "relationType": "related",
+    "rationale": "恒成立问题常化归为基本不等式求最值",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "ineq-solution-set",
+   "dstKey": "ineq-always-holds",
+   "weight": 0.6,
+   "meta": {
+    "relationType": "prerequisite",
+    "rationale": "理解解集结构是讨论恒成立的前提",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "func-monotonicity",
+   "dstKey": "ineq-proof",
+   "weight": 0.6,
+   "meta": {
+    "relationType": "related",
+    "rationale": "单调性是不等式证明与大小比较的核心方法",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "ineq-quadratic",
+   "dstKey": "set-operations",
+   "weight": 0.5,
+   "meta": {
+    "relationType": "related",
+    "rationale": "高考第 1 题常把不等式解集与集合运算组合（专题01 实例）",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "counting-principles",
+   "dstKey": "permutation",
+   "weight": 0.9,
+   "meta": {
+    "relationType": "prerequisite",
+    "rationale": "分步乘法是排列数公式的推导依据",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "counting-principles",
+   "dstKey": "combination",
+   "weight": 0.9,
+   "meta": {
+    "relationType": "prerequisite",
+    "rationale": "同上",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "permutation",
+   "dstKey": "combination",
+   "weight": 0.8,
+   "meta": {
+    "relationType": "related",
+    "rationale": "组合数由排列数除以阶乘得到",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "combination",
+   "dstKey": "binomial-theorem",
+   "weight": 0.85,
+   "meta": {
+    "relationType": "prerequisite",
+    "rationale": "二项式系数即组合数",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "counting-principles",
+   "dstKey": "classical-probability",
+   "weight": 0.85,
+   "meta": {
+    "relationType": "prerequisite",
+    "rationale": "古典概型计数依赖排列组合，专题10/11 交叉高频",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "classical-probability",
+   "dstKey": "conditional-probability",
+   "weight": 0.7,
+   "meta": {
+    "relationType": "prerequisite",
+    "rationale": "条件概率以古典概型计算为基础",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "conditional-probability",
+   "dstKey": "independent-events",
+   "weight": 0.75,
+   "meta": {
+    "relationType": "related",
+    "rationale": "独立性用条件概率定义，常同题",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "independent-events",
+   "dstKey": "independent-repeated-trials",
+   "weight": 0.85,
+   "meta": {
+    "relationType": "prerequisite",
+    "rationale": "n 次独立重复试验是相互独立事件的直接推广",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "independent-repeated-trials",
+   "dstKey": "distribution-list",
+   "weight": 0.7,
+   "meta": {
+    "relationType": "related",
+    "rationale": "二项分布是最重要的分布列模型",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "distribution-list",
+   "dstKey": "math-expectation",
+   "weight": 0.9,
+   "meta": {
+    "relationType": "prerequisite",
+    "rationale": "期望定义在分布列之上，专题11 第 2/5 位高频组合",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "mean-statistics",
+   "dstKey": "math-expectation",
+   "weight": 0.5,
+   "meta": {
+    "relationType": "related",
+    "rationale": "样本均值与期望概念呼应",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "mean-statistics",
+   "dstKey": "correlation-regression",
+   "weight": 0.6,
+   "meta": {
+    "relationType": "prerequisite",
+    "rationale": "回归系数公式以均值为中心",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "correlation-regression",
+   "dstKey": "contingency-independence",
+   "weight": 0.5,
+   "meta": {
+    "relationType": "related",
+    "rationale": "同为统计案例板块，解答题二选一常考",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "line-plane-parallel",
+   "dstKey": "line-plane-perp",
+   "weight": 0.8,
+   "meta": {
+    "relationType": "related",
+    "rationale": "平行与垂直判定是立几证明双主线，常同题递进设问",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "line-plane-perp",
+   "dstKey": "dihedral-angle",
+   "weight": 0.85,
+   "meta": {
+    "relationType": "prerequisite",
+    "rationale": "作二面角的平面角依赖线面垂直，专题12 前两位（13/10）",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "line-plane-perp",
+   "dstKey": "line-plane-angle",
+   "weight": 0.8,
+   "meta": {
+    "relationType": "prerequisite",
+    "rationale": "线面角的定义依赖垂线（射影）",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "skew-line-angle",
+   "dstKey": "line-plane-angle",
+   "weight": 0.6,
+   "meta": {
+    "relationType": "related",
+    "rationale": "空间角三类问题方法互通",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "line-plane-angle",
+   "dstKey": "dihedral-angle",
+   "weight": 0.7,
+   "meta": {
+    "relationType": "related",
+    "rationale": "向量法中两类角计算流程一致",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "pyramid-volume",
+   "dstKey": "point-plane-distance",
+   "weight": 0.7,
+   "meta": {
+    "relationType": "related",
+    "rationale": "等体积法求点面距以棱锥体积为工具",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "space-vector",
+   "dstKey": "dihedral-angle",
+   "weight": 0.85,
+   "meta": {
+    "relationType": "related",
+    "rationale": "向量法求二面角是当前高考主流解法",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "space-vector",
+   "dstKey": "point-plane-distance",
+   "weight": 0.8,
+   "meta": {
+    "relationType": "related",
+    "rationale": "点面距向量公式",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "vector-dot-product",
+   "dstKey": "space-vector",
+   "weight": 0.75,
+   "meta": {
+    "relationType": "prerequisite",
+    "rationale": "空间向量运算是平面向量的直接推广",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "sufficient-necessary",
+   "dstKey": "new-definition-reading",
+   "weight": 0.5,
+   "meta": {
+    "relationType": "related",
+    "rationale": "逻辑语言能力是读新定义题的基础，两者并列 23 题次榜首",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "vector-dot-product",
+   "dstKey": "vector-perp-condition",
+   "weight": 0.85,
+   "meta": {
+    "relationType": "prerequisite",
+    "rationale": "垂直判据=数量积为零的坐标化",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "vector-dot-product",
+   "dstKey": "vector-modulus",
+   "weight": 0.8,
+   "meta": {
+    "relationType": "related",
+    "rationale": "|a|²=a·a，模与数量积互算",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "vector-basic-theorem",
+   "dstKey": "vector-dot-product",
+   "weight": 0.7,
+   "meta": {
+    "relationType": "prerequisite",
+    "rationale": "基底表示是数量积运算的前提",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "complex-arithmetic",
+   "dstKey": "set-operations",
+   "weight": 0.3,
+   "meta": {
+    "relationType": "related",
+    "rationale": "同为专题01 送分题位置，知识上弱相关",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "set-universe-complement",
+   "dstKey": "set-operations",
+   "weight": 0.85,
+   "meta": {
+    "relationType": "prerequisite",
+    "rationale": "补集是交并补混合运算的组成部分，专题01 高频组合",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "vector-parallel-condition",
+   "dstKey": "vector-dot-product",
+   "weight": 0.6,
+   "meta": {
+    "relationType": "related",
+    "rationale": "平行/垂直坐标条件是向量数量积应用的姊妹题型，常同题出现（专题02 实例）",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "contingency-independence",
+   "dstKey": "classical-probability",
+   "weight": 0.4,
+   "meta": {
+    "relationType": "related",
+    "rationale": "独立性检验与概率统计解答题同属专题11 稳定高频板块",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  },
+  {
+   "srcKey": "seq-sn-an",
+   "dstKey": "seq-summation",
+   "weight": 0.5,
+   "meta": {
+    "relationType": "related",
+    "rationale": "由 Sn 求 an 后常接裂项/错位求和",
+    "provenance": "knowledge-map-draft curation, 待教师确认"
+   }
+  }
+ ]
+}
