@@ -17,6 +17,7 @@ import { dirname, join } from "node:path";
 import { buildApp } from "../src/app.js";
 import type { FastifyInstance } from "fastify";
 import { buildAdjacency } from "../src/exploration/service.js";
+import { asUser, seedUser } from "./helpers.js";
 
 const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
 const here = dirname(fileURLToPath(import.meta.url));
@@ -81,7 +82,7 @@ describe.skipIf(!TEST_DATABASE_URL)("探索 API 集成测试", () => {
     //   1(加法) ── 2(减法) ── 3(乘法)      4(孤岛：无边相连)
     //   学生 1 初始只点亮 1；这正对应种子数据的「加法开局」。
     await client.query(
-      "TRUNCATE student_exploration, student, question_knowledge_relevance, question_knowledge, question, knowledge_edge, knowledge_point, graph RESTART IDENTITY CASCADE",
+      "TRUNCATE student_answer, student_exploration, teacher_student, \"user\", question_knowledge_relevance, question_knowledge, question, knowledge_edge, knowledge_point, graph RESTART IDENTITY CASCADE",
     );
     await client.query("INSERT INTO graph (key) VALUES ('g1')");
     await client.query(
@@ -89,7 +90,8 @@ describe.skipIf(!TEST_DATABASE_URL)("探索 API 集成测试", () => {
         "('kp-add', '{\"name\":\"加法\"}'), ('kp-sub', '{\"name\":\"减法\"}'), ('kp-mul', '{\"name\":\"乘法\"}'), ('kp-island', '{\"name\":\"孤岛\"}')",
     );
     await client.query("INSERT INTO knowledge_edge (graph_id, src, dst, weight) VALUES (1, 1, 2, 1), (1, 2, 3, 0.5)");
-    await client.query("INSERT INTO student (key, meta) VALUES ('demo-student', '{\"name\":\"演示学生\"}')");
+    // 里程碑 6：学生是 user 表里的 student 角色行；id=1 由 RESTART IDENTITY 保证。
+    await seedUser(client, { username: "demo-student", role: "student", displayName: "演示学生" });
     await client.query(
       "INSERT INTO student_exploration (student_id, knowledge_id, state, explored_at) VALUES (1, 1, 'explored', now())",
     );
@@ -104,7 +106,7 @@ describe.skipIf(!TEST_DATABASE_URL)("探索 API 集成测试", () => {
   });
 
   it("GET /api/students/:id/map 返回节点+边+每个节点的探索状态", async () => {
-    const response = await app.inject({ method: "GET", url: "/api/students/1/map" });
+    const response = await app.inject({ ...asUser(1, "student"), method: "GET", url: "/api/students/1/map" });
     expect(response.statusCode).toBe(200);
     const body = response.json() as {
       studentId: number;
@@ -127,12 +129,12 @@ describe.skipIf(!TEST_DATABASE_URL)("探索 API 集成测试", () => {
   });
 
   it("不存在的学生返回 404", async () => {
-    const response = await app.inject({ method: "GET", url: "/api/students/999/map" });
+    const response = await app.inject({ ...asUser(1, "student"), method: "GET", url: "/api/students/999/map" });
     expect(response.statusCode).toBe(404);
   });
 
   it("探索可探索节点成功：点亮 + 邻接节点自动变 explorable", async () => {
-    const response = await app.inject({
+    const response = await app.inject({ ...asUser(1, "student"),
       method: "POST",
       url: "/api/students/1/explore",
       payload: { knowledgeId: 2 },
@@ -160,7 +162,7 @@ describe.skipIf(!TEST_DATABASE_URL)("探索 API 集成测试", () => {
 
   it("不能探索不相邻的节点（422 + 状态不变）", async () => {
     // 乘法与已探索的加法不相邻（中间隔着减法）。
-    const response = await app.inject({
+    const response = await app.inject({ ...asUser(1, "student"),
       method: "POST",
       url: "/api/students/1/explore",
       payload: { knowledgeId: 3 },
@@ -175,7 +177,7 @@ describe.skipIf(!TEST_DATABASE_URL)("探索 API 集成测试", () => {
   });
 
   it("孤岛节点永远无法被探索（与任何已探索节点都不相邻）", async () => {
-    const response = await app.inject({
+    const response = await app.inject({ ...asUser(1, "student"),
       method: "POST",
       url: "/api/students/1/explore",
       payload: { knowledgeId: 4 },
@@ -184,7 +186,7 @@ describe.skipIf(!TEST_DATABASE_URL)("探索 API 集成测试", () => {
   });
 
   it("重复探索已点亮节点返回 409", async () => {
-    const response = await app.inject({
+    const response = await app.inject({ ...asUser(1, "student"),
       method: "POST",
       url: "/api/students/1/explore",
       payload: { knowledgeId: 1 },
@@ -195,7 +197,7 @@ describe.skipIf(!TEST_DATABASE_URL)("探索 API 集成测试", () => {
   });
 
   it("探索不存在的知识点返回 404", async () => {
-    const response = await app.inject({
+    const response = await app.inject({ ...asUser(1, "student"),
       method: "POST",
       url: "/api/students/1/explore",
       payload: { knowledgeId: 999 },
@@ -206,7 +208,7 @@ describe.skipIf(!TEST_DATABASE_URL)("探索 API 集成测试", () => {
   it("起始节点特例：没有任何已探索节点时任意节点可作为起点", async () => {
     // 清空学生的全部探索进度——模拟新生入学。
     await client.query("DELETE FROM student_exploration WHERE student_id = 1");
-    const response = await app.inject({
+    const response = await app.inject({ ...asUser(1, "student"),
       method: "POST",
       url: "/api/students/1/explore",
       payload: { knowledgeId: 3 },
@@ -220,8 +222,8 @@ describe.skipIf(!TEST_DATABASE_URL)("探索 API 集成测试", () => {
 
   it("链式探索：依次点亮后地图状态持续推进", async () => {
     // 减法 → 乘法逐个探索，验证多步状态机迁移的正确性。
-    await app.inject({ method: "POST", url: "/api/students/1/explore", payload: { knowledgeId: 2 } });
-    const response = await app.inject({
+    await app.inject({ ...asUser(1, "student"), method: "POST", url: "/api/students/1/explore", payload: { knowledgeId: 2 } });
+    const response = await app.inject({ ...asUser(1, "student"),
       method: "POST",
       url: "/api/students/1/explore",
       payload: { knowledgeId: 3 },
@@ -231,7 +233,7 @@ describe.skipIf(!TEST_DATABASE_URL)("探索 API 集成测试", () => {
     // 乘法的邻居只有减法，但减法已探索 → 没有新解锁。
     expect(body.newlyExplorableIds).toEqual([]);
 
-    const map = await app.inject({ method: "GET", url: "/api/students/1/map" });
+    const map = await app.inject({ ...asUser(1, "student"), method: "GET", url: "/api/students/1/map" });
     const stateByKey = new Map(
       (map.json() as { nodes: Array<{ key: string; state: string }> }).nodes.map((n) => [n.key, n.state]),
     );
@@ -244,7 +246,7 @@ describe.skipIf(!TEST_DATABASE_URL)("探索 API 集成测试", () => {
     // 先删掉减法的 explorable 行，让它回到未探索，再验证探索被拒。
     await client.query("UPDATE knowledge_edge SET weight = 0 WHERE src = 1 AND dst = 2");
     await client.query("DELETE FROM student_exploration WHERE student_id = 1 AND knowledge_id = 2");
-    const response = await app.inject({
+    const response = await app.inject({ ...asUser(1, "student"),
       method: "POST",
       url: "/api/students/1/explore",
       payload: { knowledgeId: 2 },

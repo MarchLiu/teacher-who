@@ -1,18 +1,19 @@
 /**
- * routes/students.ts —— 学生个人地图 API（里程碑 3）。
+ * routes/students.ts —— 学生个人地图 API（里程碑 3 起；里程碑 6 加权限）。
  *
  * 两条路由构成「探索/点亮核心循环」的读写两侧：
  *   - GET  /api/students/:id/map    —— 个人地图切片（读模型：节点+边+每个节点的探索状态）
  *   - POST /api/students/:id/explore —— 探索一个知识点（写模型：状态机迁移，事务）
  *
+ * ── 权限（里程碑 6）───────────────────────────────────────────
+ *   里程碑 3 时代任何客户端都能以任何学生身份读写（原型期刻意简化）；
+ *   现在所有 /api/students/:id/* 路由统一走 checkStudentAccess：
+ *   admin 全通 / 学生本人 / 名下教师，其余 401/403/404。
+ *   矩阵的唯一实现在 auth/access.ts，路由只做 HTTP 翻译。
+ *
  * ── 图谱的选择（待确认）──────────────────────────────────────
  *   当前没有「课程地图/学生选课」概念，所有学生默认看数据库里
- *   第一份（id 最小的）图谱。后续里程碑引入课程后，这里应改为
- *   按学生-课程关系或请求参数定位图谱。
- *
- * ── 用户系统占位 ─────────────────────────────────────────────
- *   :id 就是 student 表主键。当前没有鉴权，任何客户端都能以任何学生身份
- *   读写——原型阶段的刻意简化，接用户系统时必须在这里加身份校验。
+ *   第一份（meta.role=primary 优先，否则 id 最小的）图谱。
  */
 import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
@@ -20,6 +21,7 @@ import { sql } from "kysely";
 import { z } from "zod";
 import { exploreInputSchema } from "@teacher/shared";
 import { ExploreError, exploreKnowledge, loadStudentMap } from "../exploration/service.js";
+import { checkStudentAccess } from "../auth/access.js";
 
 const studentParamsSchema = z.object({ id: z.coerce.number().int().positive() });
 
@@ -52,15 +54,11 @@ export async function studentRoutes(fastify: FastifyInstance): Promise<void> {
   // 「只暴露已探索+可探索」的裁剪是展示层的职责，不是数据层的。
   app.get(
     "/api/students/:id/map",
-    { schema: { params: studentParamsSchema } },
+    { schema: { params: studentParamsSchema }, preHandler: [fastify.authenticate] },
     async (request, reply) => {
-      const student = await fastify.db
-        .selectFrom("student")
-        .select("id")
-        .where("id", "=", request.params.id)
-        .executeTakeFirst();
-      if (!student) {
-        return reply.code(404).send({ error: { code: "STUDENT_NOT_FOUND", message: "学生不存在" } });
+      const access = await checkStudentAccess(fastify.db, request.currentUser, request.params.id);
+      if (!access.ok) {
+        return reply.code(access.status).send({ error: { code: access.code, message: access.message } });
       }
       const graphId = await resolveDefaultGraphId(fastify.db);
       if (graphId === null) {
@@ -71,13 +69,15 @@ export async function studentRoutes(fastify: FastifyInstance): Promise<void> {
   );
 
   // 探索一个知识点。错误码语义：
-  //   404 资源不存在（学生/知识点）——客户端应视为数据过期，重新拉地图；
-  //   409 状态冲突（已探索）——幂等语义，客户端可直接当成功处理；
-  //   422 规则不满足（不可探索）——学生作弊/数据漂移，提示并回滚乐观更新。
+  //   401 未登录 / 403 越权 / 404 资源不存在 / 409 状态冲突（已探索，幂等）/ 422 规则不满足。
   app.post(
     "/api/students/:id/explore",
-    { schema: { params: studentParamsSchema, body: exploreInputSchema } },
+    { schema: { params: studentParamsSchema, body: exploreInputSchema }, preHandler: [fastify.authenticate] },
     async (request, reply) => {
+      const access = await checkStudentAccess(fastify.db, request.currentUser, request.params.id);
+      if (!access.ok) {
+        return reply.code(access.status).send({ error: { code: access.code, message: access.message } });
+      }
       const graphId = await resolveDefaultGraphId(fastify.db);
       if (graphId === null) {
         return reply.code(404).send({ error: { code: "GRAPH_NOT_FOUND", message: "系统中还没有知识图谱" } });

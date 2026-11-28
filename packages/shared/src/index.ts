@@ -335,3 +335,87 @@ export type ReviewResult = z.infer<typeof reviewResultSchema>;
 
 // 游戏层 ↔ UI 层事件契约（见 game-events.ts 顶部说明）。
 export * from "./game-events.js";
+
+// ────────────────────────────────────────────────────────────────
+// 用户身份系统（里程碑 6：学生/教师/管理员）
+//
+// 角色语义（spec + 用户决策）：
+//   student 学生——拥有自己的知识地图/错题本，只能访问自己的数据；
+//   teacher 教师——管理名下学生（teacher_student 关系表），可查看名下学生进度；
+//   admin   管理员——全通，但不能公开注册（仅种子脚本创建初始账号）。
+// ────────────────────────────────────────────────────────────────
+
+export const userRoleSchema = z.enum(["student", "teacher", "admin"]);
+export type UserRole = z.infer<typeof userRoleSchema>;
+
+/** 公开的用户信息视图——绝不包含 password_hash（它永远不离开服务端）。 */
+export const publicUserSchema = z.object({
+  id: z.number().int().positive(),
+  username: z.string().min(1),
+  role: userRoleSchema,
+  displayName: z.string(),
+  createdAt: z.string().datetime({ offset: true }),
+});
+export type PublicUser = z.infer<typeof publicUserSchema>;
+
+/**
+ * POST /api/auth/register 的输入。
+ * role 只允许 student/teacher——admin 不能公开注册（仅种子脚本创建）。
+ * 密码规则是开发环境弱化的最小约束（生产前必须加强，见 server auth/routes.ts 注释）。
+ */
+export const registerInputSchema = z.object({
+  username: z
+    .string()
+    .min(3, "用户名至少 3 个字符")
+    .max(32, "用户名最多 32 个字符")
+    .regex(/^[a-zA-Z0-9_-]+$/, "用户名只能包含字母、数字、下划线、连字符"),
+  password: z.string().min(4, "密码至少 4 个字符（开发环境弱化规则）").max(128),
+  role: z.enum(["student", "teacher"]),
+  displayName: z.string().min(1, "请填写显示名").max(64),
+});
+export type RegisterInput = z.infer<typeof registerInputSchema>;
+
+/** POST /api/auth/login 的输入。 */
+export const loginInputSchema = z.object({
+  username: z.string().min(1),
+  password: z.string().min(1),
+});
+export type LoginInput = z.infer<typeof loginInputSchema>;
+
+/** 登录/注册/GET /me 的响应：当前用户的公开视图。 */
+export const authResultSchema = z.object({
+  user: publicUserSchema,
+});
+export type AuthResult = z.infer<typeof authResultSchema>;
+
+/** POST /api/teachers/:id/students 的输入：按用户名添加名下学生。 */
+export const addStudentInputSchema = z.object({
+  studentUsername: z.string().min(1),
+});
+export type AddStudentInput = z.infer<typeof addStudentInputSchema>;
+
+/** 教师名下学生的进度概览条目（教师管理后台的数据基础）。 */
+export const teacherStudentOverviewSchema = z.object({
+  studentId: z.number().int().positive(),
+  username: z.string(),
+  displayName: z.string(),
+  /** 已点亮（explored+developing+mastered）的知识点数。 */
+  litCount: z.number().int().min(0),
+  /** 累计建设度（所有节点 build_level 之和）。 */
+  totalBuildLevel: z.number().int().min(0),
+  /** 未解决错题数。 */
+  unresolvedWrongCount: z.number().int().min(0),
+});
+export type TeacherStudentOverview = z.infer<typeof teacherStudentOverviewSchema>;
+
+export const teacherStudentsResultSchema = z.object({
+  teacherId: z.number().int().positive(),
+  students: z.array(teacherStudentOverviewSchema),
+});
+export type TeacherStudentsResult = z.infer<typeof teacherStudentsResultSchema>;
+
+/** GET /api/admin/users 的响应（占位管理页，只读）。 */
+export const adminUsersResultSchema = z.object({
+  users: z.array(publicUserSchema),
+});
+export type AdminUsersResult = z.infer<typeof adminUsersResultSchema>;

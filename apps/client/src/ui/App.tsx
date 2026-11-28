@@ -1,10 +1,20 @@
 /**
- * App —— 页面装配：Phaser 画布 + 状态角标 + React 详情面板。
+ * App —— 页面装配（里程碑 6：身份闸门 + 角色视图分派）。
  *
- * 数据流一眼看懂（里程碑 3 的学生视角版）：
+ * 视图分派逻辑（身份驱动，单向数据流）：
+ *   status=unknown        → 全屏加载（启动时正在用 cookie 问 /api/auth/me）
+ *   anonymous             → 登录/注册页（唯一的入口，无地图数据流出）
+ *   authenticated + student → 学生地图（里程碑 3-5 的完整体验）
+ *   authenticated + teacher → 教师面板（我的学生 + 进度概览）
+ *   authenticated + admin   → 占位管理页（只读用户列表）
+ *
+ * 学生地图的数据流（与里程碑 3-5 相同）：
  *   后端个人地图 API → store.loadMap → store.nodes/edges（含探索状态）→ Phaser 迷雾渲染
  *   Phaser 点击 → bridge.emit('node:select') → store.selectNode → 面板出现
  *   面板「探索」按钮 → store.exploreNode（乐观更新）→ 服务端确认 → bridge.emit('explore:success') → 点亮动画
+ *
+ * 账户切换的卫生：user.id 变化时重置地图 store——
+ * 学生 A 的探索状态绝不能残留给学生 B（zustand 是内存态，不重置就串号）。
  */
 import { useEffect } from "react";
 import { gameBridge } from "../bridge";
@@ -13,21 +23,21 @@ import { bindGameBridgeToStore } from "./bindGameBridge";
 import { BattleOverlay } from "./BattleOverlay";
 import { NodeDetailPanel } from "./NodeDetailPanel";
 import { WrongBookPanel } from "./WrongBookPanel";
+import { LoginPage } from "./LoginPage";
+import { TeacherPanel } from "./TeacherPanel";
+import { AdminPanel } from "./AdminPanel";
 import { useMapStore } from "./store";
+import { useAuthStore } from "./auth-store";
 
-export function App() {
+/** 学生视图：里程碑 3-5 的地图主界面 + 用户角标。 */
+function StudentView() {
   const status = useMapStore((state) => state.status);
   const error = useMapStore((state) => state.error);
   const nodes = useMapStore((state) => state.nodes);
   const wrongStats = useMapStore((state) => state.wrongBook.stats);
   const openWrongBook = useMapStore((state) => state.openWrongBook);
-
-  useEffect(() => {
-    // 页面首次进入即加载 demo 学生的个人地图。
-    void useMapStore.getState().loadMap();
-    // 错题本同步首载：详情面板的「本知识点错题 N 道」与入口徽标都依赖它。
-    void useMapStore.getState().loadWrongBook();
-  }, []);
+  const user = useAuthStore((s) => s.user);
+  const logout = useAuthStore((s) => s.logout);
 
   useEffect(() => {
     // 桥监听器的安装/卸载与 React 生命周期绑定，避免热更新或重挂载后重复订阅。
@@ -52,6 +62,12 @@ export function App() {
       <div className={`status-pill status-pill--${status}`} role="status">
         {statusText}
       </div>
+      <div className="user-badge">
+        <span className="user-badge__name">{user?.displayName}</span>
+        <button type="button" className="link-button" onClick={() => void logout()}>
+          退出
+        </button>
+      </div>
       <button type="button" className="wrongbook-entry" onClick={openWrongBook} aria-label="打开错题本">
         📕 错题本
         {wrongStats && wrongStats.unresolved > 0 && <span className="wrongbook-entry__badge">{wrongStats.unresolved}</span>}
@@ -62,4 +78,50 @@ export function App() {
       <BattleOverlay />
     </main>
   );
+}
+
+export function App() {
+  const authStatus = useAuthStore((s) => s.status);
+  const user = useAuthStore((s) => s.user);
+
+  // 启动即恢复会话：httpOnly cookie 只有服务端能验证，必须先问。
+  useEffect(() => {
+    void useAuthStore.getState().me();
+  }, []);
+
+  // 身份就绪后的两卫生动作：
+  //   1. 把当前用户 id 写入地图 store（学生视图的所有 API 都按 :id 寻址）；
+  //   2. 账户切换时重置地图并重新加载——内存态绝不能跨账户残留。
+  useEffect(() => {
+    if (authStatus !== "authenticated" || !user || user.role !== "student") return;
+    const mapStore = useMapStore.getState();
+    if (mapStore.studentId !== user.id) {
+      mapStore.reset();
+      useMapStore.setState({ studentId: user.id });
+    }
+    void useMapStore.getState().loadMap();
+    // 错题本同步首载：详情面板的「本知识点错题 N 道」与入口徽标都依赖它。
+    void useMapStore.getState().loadWrongBook();
+  }, [authStatus, user]);
+
+  if (authStatus === "unknown") {
+    return (
+      <main className="auth-shell">
+        <p className="auth-loading">正在恢复会话…</p>
+      </main>
+    );
+  }
+
+  if (authStatus === "anonymous" || !user) {
+    return <LoginPage />;
+  }
+
+  switch (user.role) {
+    case "teacher":
+      return <TeacherPanel />;
+    case "admin":
+      return <AdminPanel />;
+    default:
+      return <StudentView />;
+  }
 }

@@ -16,6 +16,7 @@
     "dev:all": "pnpm run dev & pnpm run dev:client",
     "migrate": "tsx db/migrations/migrate.ts",
     "seed": "psql \"$DATABASE_URL\" -f db/migrations/seed.sql",
+    "seed:users": "tsx db/seed-users.ts",
     "import:map": "tsx db/import-knowledge-map.ts",
     "import:questions": "tsx db/import-questions.ts",
     "db:up": "docker compose up -d postgres",

@@ -20,16 +20,22 @@ import {
   type ZodTypeProvider,
 } from "fastify-type-provider-zod";
 import dbPlugin from "./plugins/db.js";
+import authPlugin from "./plugins/auth.js";
 import wsPlugin from "./plugins/ws.js";
 import { graphRoutes } from "./routes/graph.js";
 import { relevanceRoutes } from "./routes/relevance.js";
 import { studentRoutes } from "./routes/students.js";
 import { battleRoutes } from "./routes/battle.js";
+import { authRoutes } from "./routes/auth.js";
+import { teacherRoutes } from "./routes/teachers.js";
+import { adminRoutes } from "./routes/admin.js";
 
 export interface BuildAppOptions {
   databaseUrl: string;
   /** 测试时静默日志；开发时打开。 */
   logger?: boolean;
+  /** 会话签名密钥；缺省走 AUTH_SECRET 环境变量/开发兜底（见 plugins/auth.ts）。 */
+  authSecret?: string;
 }
 
 export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> {
@@ -42,11 +48,16 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   // 插件注册顺序：基础设施（db）→ 协议（ws）→ 业务路由。
   // await 保证 db 装饰完成后再挂路由（否则路由里 fastify.db 是 undefined）。
   await app.register(dbPlugin, { databaseUrl: opts.databaseUrl });
+  // 鉴权插件必须在所有受保护路由之前注册（路由声明引用 fastify.authenticate 装饰器）。
+  await app.register(authPlugin, { secret: opts.authSecret });
   await app.register(wsPlugin);
   await app.register(graphRoutes);
   await app.register(relevanceRoutes);
   await app.register(studentRoutes);
   await app.register(battleRoutes);
+  await app.register(authRoutes);
+  await app.register(teacherRoutes);
+  await app.register(adminRoutes);
 
   // 健康检查：编排/监控/开发自检用。
   app.get("/healthz", async () => ({ ok: true }));

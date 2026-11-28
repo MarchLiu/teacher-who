@@ -723,3 +723,251 @@ button {
     width: min(640px, 92vw);
   }
 }
+
+/* ── 里程碑 6：登录/注册页与角色面板 ─────────────────────────── */
+
+.auth-shell {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(ellipse at 30% 20%, #1c2a4a 0%, #0b1020 70%);
+  color: #e8ecf4;
+  font-family: system-ui, -apple-system, "PingFang SC", sans-serif;
+}
+
+.auth-loading {
+  color: #9fb0d0;
+  font-size: 15px;
+}
+
+.auth-card {
+  width: min(92vw, 380px);
+  background: rgba(20, 30, 55, 0.92);
+  border: 1px solid rgba(120, 150, 220, 0.25);
+  border-radius: 14px;
+  padding: 28px 26px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.45);
+}
+
+.auth-title {
+  margin: 0;
+  font-size: 20px;
+  text-align: center;
+  letter-spacing: 1px;
+}
+
+.auth-tabs {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+}
+
+.auth-tab {
+  flex: 1;
+  padding: 8px 0;
+  border: 1px solid rgba(120, 150, 220, 0.3);
+  border-radius: 8px;
+  background: transparent;
+  color: #9fb0d0;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.auth-tab--active {
+  background: rgba(90, 130, 240, 0.25);
+  color: #ffffff;
+  border-color: rgba(120, 150, 220, 0.7);
+}
+
+.auth-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 13px;
+  color: #aebad6;
+}
+
+.auth-field input {
+  padding: 10px 12px;
+  border-radius: 8px;
+  border: 1px solid rgba(120, 150, 220, 0.35);
+  background: rgba(10, 16, 32, 0.8);
+  color: #eef2fa;
+  font-size: 15px;
+  outline: none;
+}
+
+.auth-field input:focus {
+  border-color: #6f94ff;
+}
+
+.auth-role-row {
+  display: flex;
+  gap: 18px;
+  font-size: 14px;
+  color: #d5ddef;
+}
+
+.auth-role-row label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.auth-error {
+  margin: 0;
+  color: #ff8b8b;
+  font-size: 13px;
+}
+
+.auth-submit {
+  padding: 11px 0;
+  border: none;
+  border-radius: 8px;
+  background: linear-gradient(135deg, #4a7de8, #6f94ff);
+  color: white;
+  font-size: 15px;
+  cursor: pointer;
+}
+
+.auth-submit:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+
+.auth-hint {
+  margin: 0;
+  font-size: 11px;
+  color: #6e7fa3;
+  text-align: center;
+}
+
+/* 用户角标（学生视图右上角） */
+.user-badge {
+  position: fixed;
+  top: 14px;
+  right: 16px;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 12px;
+  background: rgba(16, 24, 44, 0.85);
+  border: 1px solid rgba(120, 150, 220, 0.3);
+  border-radius: 999px;
+  color: #dfe6f5;
+  font-size: 13px;
+}
+
+.link-button {
+  background: none;
+  border: none;
+  color: #8fb0ff;
+  cursor: pointer;
+  font-size: 13px;
+  padding: 0;
+  text-decoration: underline;
+}
+
+/* 教师/管理员面板页 */
+.panel-page {
+  min-height: 100vh;
+  background: #f4f6fb;
+  color: #1d2433;
+  font-family: system-ui, -apple-system, "PingFang SC", sans-serif;
+  padding: 24px clamp(16px, 6vw, 72px);
+}
+
+.panel-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 20px;
+}
+
+.panel-header h1 {
+  margin: 0;
+  font-size: 22px;
+}
+
+.panel-user {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 14px;
+  color: #4a5568;
+}
+
+.panel-add {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 18px;
+  max-width: 520px;
+}
+
+.panel-add input {
+  flex: 1;
+  padding: 9px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+.panel-add button {
+  padding: 9px 18px;
+  border: none;
+  border-radius: 8px;
+  background: #3b66d8;
+  color: white;
+  font-size: 14px;
+  cursor: pointer;
+}
+
+.panel-add button:disabled {
+  opacity: 0.5;
+}
+
+.panel-table {
+  width: 100%;
+  max-width: 760px;
+  border-collapse: collapse;
+  background: white;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 2px 12px rgba(30, 45, 90, 0.08);
+}
+
+.panel-table th,
+.panel-table td {
+  padding: 10px 14px;
+  text-align: left;
+  font-size: 14px;
+  border-bottom: 1px solid #edf1f7;
+}
+
+.panel-table th {
+  background: #eef2fa;
+  color: #44506b;
+  font-weight: 600;
+}
+
+.panel-warn {
+  color: #c0392b;
+  font-weight: 600;
+}
+
+.panel-empty {
+  color: #6b7a99;
+  font-size: 14px;
+}
+
+.panel-note {
+  margin-top: 22px;
+  font-size: 12px;
+  color: #8a97b0;
+}

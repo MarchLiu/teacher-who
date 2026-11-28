@@ -8,6 +8,10 @@
  *
  * 规则全部在 battle/service.ts，路由只做 HTTP 翻译与错误码映射：
  *   404 资源不存在；422 业务规则不满足；其余异常冒泡给 Fastify 默认 500。
+ *
+ * ── 权限（里程碑 6）───────────────────────────────────────────
+ *   全部路由统一走 checkStudentAccess（唯一实现见 auth/access.ts）：
+ *   admin 全通 / 学生本人 / 名下教师，其余 401/403/404。
  */
 import type { FastifyInstance } from "fastify";
 import type { ZodTypeProvider } from "fastify-type-provider-zod";
@@ -21,6 +25,7 @@ import {
   submitAnswer,
   summarizeWrongQuestions,
 } from "../battle/service.js";
+import { checkStudentAccess } from "../auth/access.js";
 
 const studentParamsSchema = z.object({ id: z.coerce.number().int().positive() });
 const knowledgeParamsSchema = z.object({
@@ -50,15 +55,11 @@ export async function battleRoutes(fastify: FastifyInstance): Promise<void> {
   // 最小实现不限制，教师自测/调试场景也用得上）。
   app.get(
     "/api/students/:id/knowledge/:knowledgeId/questions",
-    { schema: { params: knowledgeParamsSchema } },
+    { schema: { params: knowledgeParamsSchema }, preHandler: [fastify.authenticate] },
     async (request, reply) => {
-      const student = await fastify.db
-        .selectFrom("student")
-        .select("id")
-        .where("id", "=", request.params.id)
-        .executeTakeFirst();
-      if (!student) {
-        return reply.code(404).send({ error: { code: "STUDENT_NOT_FOUND", message: "学生不存在" } });
+      const access = await checkStudentAccess(fastify.db, request.currentUser, request.params.id);
+      if (!access.ok) {
+        return reply.code(access.status).send({ error: { code: access.code, message: access.message } });
       }
       const point = await fastify.db
         .selectFrom("knowledge_point")
@@ -77,8 +78,12 @@ export async function battleRoutes(fastify: FastifyInstance): Promise<void> {
   // （练习场景的即时反馈是核心学习闭环，不做答案隐藏）。
   app.post(
     "/api/students/:id/answer",
-    { schema: { params: studentParamsSchema, body: answerInputSchema } },
+    { schema: { params: studentParamsSchema, body: answerInputSchema }, preHandler: [fastify.authenticate] },
     async (request, reply) => {
+      const access = await checkStudentAccess(fastify.db, request.currentUser, request.params.id);
+      if (!access.ok) {
+        return reply.code(access.status).send({ error: { code: access.code, message: access.message } });
+      }
       try {
         return await submitAnswer(fastify.db, request.params.id, request.body);
       } catch (err) {
@@ -95,15 +100,11 @@ export async function battleRoutes(fastify: FastifyInstance): Promise<void> {
   // 前端按该字段分组展示即可，后端一次下发。
   app.get(
     "/api/students/:id/wrong-questions",
-    { schema: { params: studentParamsSchema, querystring: wrongQuerySchema } },
+    { schema: { params: studentParamsSchema, querystring: wrongQuerySchema }, preHandler: [fastify.authenticate] },
     async (request, reply) => {
-      const student = await fastify.db
-        .selectFrom("student")
-        .select("id")
-        .where("id", "=", request.params.id)
-        .executeTakeFirst();
-      if (!student) {
-        return reply.code(404).send({ error: { code: "STUDENT_NOT_FOUND", message: "学生不存在" } });
+      const access = await checkStudentAccess(fastify.db, request.currentUser, request.params.id);
+      if (!access.ok) {
+        return reply.code(access.status).send({ error: { code: access.code, message: access.message } });
       }
       const entries = await listWrongQuestions(fastify.db, request.params.id, request.query.knowledgeId);
       // 统计与列表同源派生（summarizeWrongQuestions 是纯折叠，见 service 注释）。
@@ -116,8 +117,12 @@ export async function battleRoutes(fastify: FastifyInstance): Promise<void> {
   // （防刷分——待确认：教师可能希望重练也有奖励，见 service.ts 函数头注释）。
   app.post(
     "/api/students/:id/wrong-questions/review",
-    { schema: { params: studentParamsSchema, body: reviewInputSchema } },
+    { schema: { params: studentParamsSchema, body: reviewInputSchema }, preHandler: [fastify.authenticate] },
     async (request, reply) => {
+      const access = await checkStudentAccess(fastify.db, request.currentUser, request.params.id);
+      if (!access.ok) {
+        return reply.code(access.status).send({ error: { code: access.code, message: access.message } });
+      }
       try {
         return await reviewWrongQuestion(fastify.db, request.params.id, request.body);
       } catch (err) {

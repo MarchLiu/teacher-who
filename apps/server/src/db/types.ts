@@ -66,12 +66,29 @@ export interface QuestionKnowledgeRelevanceTable {
   graph_version: number;
 }
 
-export interface StudentTable {
+/**
+ * 统一用户表（里程碑 6）：学生/教师/管理员同一张身份表，role 区分。
+ * 表名是 PostgreSQL 保留字 "user"——Kysely 默认给所有标识符加双引号，
+ * 所以 query builder 里写 "user" 字符串即可，天然安全。
+ * password_hash 存格式自描述字符串（见 auth/password.ts），绝不进任何 API 响应。
+ */
+export type UserRoleLiteral = "student" | "teacher" | "admin";
+
+export interface UserTable {
   id: Generated<number>;
-  key: string;
-  meta: Generated<Record<string, unknown>>;
+  username: string;
+  password_hash: string;
+  role: UserRoleLiteral;
+  display_name: Generated<string>;
   created_at: Generated<Date>;
   updated_at: Generated<Date>;
+}
+
+/** 师生关系（m:n）：教师管理哪些学生。身份 = 复合主键二元组。 */
+export interface TeacherStudentTable {
+  teacher_id: number;
+  student_id: number;
+  created_at: Generated<Date>;
 }
 
 /**
@@ -116,7 +133,8 @@ export interface Database {
   question: QuestionTable;
   question_knowledge: QuestionKnowledgeTable;
   question_knowledge_relevance: QuestionKnowledgeRelevanceTable;
-  student: StudentTable;
+  user: UserTable;
+  teacher_student: TeacherStudentTable;
   student_exploration: StudentExplorationTable;
   student_answer: StudentAnswerTable;
 }

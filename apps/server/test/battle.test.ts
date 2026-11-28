@@ -19,6 +19,7 @@ import { dirname, join } from "node:path";
 import { buildApp } from "../src/app.js";
 import type { FastifyInstance } from "fastify";
 import { gradeAnswer, normalizeAnswer, BUILD_LEVEL_CAP } from "../src/battle/service.js";
+import { asUser, seedUser } from "./helpers.js";
 import type { QuestionContent } from "@teacher/shared";
 
 const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL;
@@ -97,14 +98,14 @@ describe.skipIf(!TEST_DATABASE_URL)("战斗 API 集成测试", () => {
     // 最小战场：两个知识点（kp-a 已点亮），两道题：
     //   q1 直接关联 kp-a（choice，答案 A）；q2 直接关联 kp-a（fill，答案 3/4）。
     await client.query(
-      "TRUNCATE student_answer, student_exploration, student, question_knowledge_relevance, question_knowledge, question, knowledge_edge, knowledge_point, graph RESTART IDENTITY CASCADE",
+      "TRUNCATE student_answer, student_exploration, teacher_student, \"user\", question_knowledge_relevance, question_knowledge, question, knowledge_edge, knowledge_point, graph RESTART IDENTITY CASCADE",
     );
     await client.query("INSERT INTO graph (key, meta) VALUES ('g1', '{\"role\":\"primary\"}')");
     await client.query(
       "INSERT INTO knowledge_point (key, meta) VALUES ('kp-a', '{\"name\":\"知识点甲\"}'), ('kp-b', '{\"name\":\"知识点乙\"}')",
     );
     await client.query("INSERT INTO knowledge_edge (graph_id, src, dst, weight) VALUES (1, 1, 2, 1)");
-    await client.query("INSERT INTO student (key, meta) VALUES ('demo-student', '{\"name\":\"演示学生\"}')");
+    await seedUser(client, { username: "demo-student", role: "student", displayName: "演示学生" });
     await client.query(
       "INSERT INTO student_exploration (student_id, knowledge_id, state, explored_at) VALUES (1, 1, 'explored', now())",
     );
@@ -122,7 +123,7 @@ describe.skipIf(!TEST_DATABASE_URL)("战斗 API 集成测试", () => {
   });
 
   it("出题接口按相关度返回该知识点的题，且不下发答案与解析", async () => {
-    const response = await app.inject({ method: "GET", url: "/api/students/1/knowledge/1/questions" });
+    const response = await app.inject({ ...asUser(1, "student"), method: "GET", url: "/api/students/1/knowledge/1/questions" });
     expect(response.statusCode).toBe(200);
     const body = response.json() as {
       knowledgeId: number;
@@ -139,12 +140,12 @@ describe.skipIf(!TEST_DATABASE_URL)("战斗 API 集成测试", () => {
   });
 
   it("不存在的知识点/学生返回 404", async () => {
-    expect((await app.inject({ method: "GET", url: "/api/students/1/knowledge/999/questions" })).statusCode).toBe(404);
-    expect((await app.inject({ method: "GET", url: "/api/students/999/knowledge/1/questions" })).statusCode).toBe(404);
+    expect((await app.inject({ ...asUser(1, "student"), method: "GET", url: "/api/students/1/knowledge/999/questions" })).statusCode).toBe(404);
+    expect((await app.inject({ ...asUser(1, "student"), method: "GET", url: "/api/students/999/knowledge/1/questions" })).statusCode).toBe(404);
   });
 
   it("答对：判分正确、记录事实、build_level +1 且 explored 晋级 developing", async () => {
-    const response = await app.inject({
+    const response = await app.inject({ ...asUser(1, "student"),
       method: "POST",
       url: "/api/students/1/answer",
       payload: { questionId: 1, answer: "a", knowledgeId: 1 }, // 小写也应判对
@@ -175,7 +176,7 @@ describe.skipIf(!TEST_DATABASE_URL)("战斗 API 集成测试", () => {
   });
 
   it("答错：不加建设度、状态不变、录入错题本（unresolved）", async () => {
-    const response = await app.inject({
+    const response = await app.inject({ ...asUser(1, "student"),
       method: "POST",
       url: "/api/students/1/answer",
       payload: { questionId: 1, answer: "B", knowledgeId: 1 },
@@ -186,7 +187,7 @@ describe.skipIf(!TEST_DATABASE_URL)("战斗 API 集成测试", () => {
     expect(body.state).toBe("explored"); // 不晋级
     expect(body.recordedToWrongBook).toBe(true);
 
-    const wrong = await app.inject({ method: "GET", url: "/api/students/1/wrong-questions" });
+    const wrong = await app.inject({ ...asUser(1, "student"), method: "GET", url: "/api/students/1/wrong-questions" });
     const entries = (wrong.json() as { entries: Array<{ questionId: number; unresolved: boolean; wrongCount: number }> }).entries;
     expect(entries).toHaveLength(1);
     expect(entries[0]).toMatchObject({ questionId: 1, unresolved: true, wrongCount: 1 });
@@ -194,20 +195,20 @@ describe.skipIf(!TEST_DATABASE_URL)("战斗 API 集成测试", () => {
 
   it("错题派生：先错后对 → unresolved 变 resolved（已解决）；解决后再错回到未解决", async () => {
     // 错 → 对 → 错，验证「最近一次作答」语义。
-    await app.inject({ method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "B" } });
-    await app.inject({ method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "A" } });
+    await app.inject({ ...asUser(1, "student"), method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "B" } });
+    await app.inject({ ...asUser(1, "student"), method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "A" } });
 
     let entries = (
-      (await app.inject({ method: "GET", url: "/api/students/1/wrong-questions" })).json() as {
+      (await app.inject({ ...asUser(1, "student"), method: "GET", url: "/api/students/1/wrong-questions" })).json() as {
         entries: Array<{ unresolved: boolean }>;
       }
     ).entries;
     expect(entries).toHaveLength(1);
     expect(entries[0]!.unresolved).toBe(false); // 最近一次对 → 已解决
 
-    await app.inject({ method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "B" } });
+    await app.inject({ ...asUser(1, "student"), method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "B" } });
     entries = (
-      (await app.inject({ method: "GET", url: "/api/students/1/wrong-questions" })).json() as {
+      (await app.inject({ ...asUser(1, "student"), method: "GET", url: "/api/students/1/wrong-questions" })).json() as {
         entries: Array<{ unresolved: boolean; wrongCount: number }>;
       }
     ).entries;
@@ -216,8 +217,8 @@ describe.skipIf(!TEST_DATABASE_URL)("战斗 API 集成测试", () => {
   });
 
   it("从未答错的题不出现在错题本", async () => {
-    await app.inject({ method: "POST", url: "/api/students/1/answer", payload: { questionId: 2, answer: "3/4" } });
-    const wrong = await app.inject({ method: "GET", url: "/api/students/1/wrong-questions" });
+    await app.inject({ ...asUser(1, "student"), method: "POST", url: "/api/students/1/answer", payload: { questionId: 2, answer: "3/4" } });
+    const wrong = await app.inject({ ...asUser(1, "student"), method: "GET", url: "/api/students/1/wrong-questions" });
     expect((wrong.json() as { entries: unknown[] }).entries).toHaveLength(0);
   });
 
@@ -225,13 +226,13 @@ describe.skipIf(!TEST_DATABASE_URL)("战斗 API 集成测试", () => {
     // q1 记在 kp-a(1)，再把同一题在 kp-b 语境下答错一次——
     // 需要先给 q1 加 kp-b 的关联，否则 404（语境校验）。
     await client.query("INSERT INTO question_knowledge (question_id, knowledge_id, weight) VALUES (1, 2, 0.5)");
-    await app.inject({ method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "B", knowledgeId: 1 } });
-    await app.inject({ method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "B", knowledgeId: 2 } });
+    await app.inject({ ...asUser(1, "student"), method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "B", knowledgeId: 1 } });
+    await app.inject({ ...asUser(1, "student"), method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "B", knowledgeId: 2 } });
 
-    const global_ = await app.inject({ method: "GET", url: "/api/students/1/wrong-questions" });
+    const global_ = await app.inject({ ...asUser(1, "student"), method: "GET", url: "/api/students/1/wrong-questions" });
     expect((global_.json() as { entries: unknown[] }).entries).toHaveLength(2);
 
-    const local = await app.inject({ method: "GET", url: "/api/students/1/wrong-questions?knowledgeId=2" });
+    const local = await app.inject({ ...asUser(1, "student"), method: "GET", url: "/api/students/1/wrong-questions?knowledgeId=2" });
     const entries = (local.json() as { entries: Array<{ knowledgeId: number }> }).entries;
     expect(entries).toHaveLength(1);
     expect(entries[0]!.knowledgeId).toBe(2);
@@ -239,7 +240,7 @@ describe.skipIf(!TEST_DATABASE_URL)("战斗 API 集成测试", () => {
 
   it("未指定 knowledgeId 时取权重最高的直接关联知识点", async () => {
     await client.query("INSERT INTO question_knowledge (question_id, knowledge_id, weight) VALUES (1, 2, 0.5)");
-    const response = await app.inject({
+    const response = await app.inject({ ...asUser(1, "student"),
       method: "POST",
       url: "/api/students/1/answer",
       payload: { questionId: 1, answer: "A" }, // 不带 knowledgeId
@@ -250,7 +251,7 @@ describe.skipIf(!TEST_DATABASE_URL)("战斗 API 集成测试", () => {
   });
 
   it("习题与指定知识点无关联时拒绝（404）", async () => {
-    const response = await app.inject({
+    const response = await app.inject({ ...asUser(1, "student"),
       method: "POST",
       url: "/api/students/1/answer",
       payload: { questionId: 1, answer: "A", knowledgeId: 2 }, // q1 未关联 kp-b
@@ -262,7 +263,7 @@ describe.skipIf(!TEST_DATABASE_URL)("战斗 API 集成测试", () => {
 
   it("build_level 连续答对推进到上限后封顶", async () => {
     for (let i = 0; i < BUILD_LEVEL_CAP + 2; i++) {
-      await app.inject({ method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "A", knowledgeId: 1 } });
+      await app.inject({ ...asUser(1, "student"), method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "A", knowledgeId: 1 } });
     }
     const exploration = await client.query<{ build_level: number }>(
       "SELECT build_level FROM student_exploration WHERE student_id = 1 AND knowledge_id = 1",
@@ -271,14 +272,14 @@ describe.skipIf(!TEST_DATABASE_URL)("战斗 API 集成测试", () => {
   });
 
   it("填空题判分：归一化匹配 3/4，错误答案进错题本", async () => {
-    const right = await app.inject({
+    const right = await app.inject({ ...asUser(1, "student"),
       method: "POST",
       url: "/api/students/1/answer",
       payload: { questionId: 2, answer: " 3/4 " },
     });
     expect((right.json() as { correct: boolean }).correct).toBe(true);
 
-    const wrongResponse = await app.inject({
+    const wrongResponse = await app.inject({ ...asUser(1, "student"),
       method: "POST",
       url: "/api/students/1/answer",
       payload: { questionId: 2, answer: "1/4" },
@@ -290,12 +291,12 @@ describe.skipIf(!TEST_DATABASE_URL)("战斗 API 集成测试", () => {
 
   it("错题本响应携带统计：总数/未解决/按知识点分布，且与列表同源一致", async () => {
     // q1 在 kp-a 错两次后对一次（已解决）；q2 在 kp-a 错一次（未解决）。
-    await app.inject({ method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "B", knowledgeId: 1 } });
-    await app.inject({ method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "B", knowledgeId: 1 } });
-    await app.inject({ method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "A", knowledgeId: 1 } });
-    await app.inject({ method: "POST", url: "/api/students/1/answer", payload: { questionId: 2, answer: "1/4", knowledgeId: 1 } });
+    await app.inject({ ...asUser(1, "student"), method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "B", knowledgeId: 1 } });
+    await app.inject({ ...asUser(1, "student"), method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "B", knowledgeId: 1 } });
+    await app.inject({ ...asUser(1, "student"), method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "A", knowledgeId: 1 } });
+    await app.inject({ ...asUser(1, "student"), method: "POST", url: "/api/students/1/answer", payload: { questionId: 2, answer: "1/4", knowledgeId: 1 } });
 
-    const response = await app.inject({ method: "GET", url: "/api/students/1/wrong-questions" });
+    const response = await app.inject({ ...asUser(1, "student"), method: "GET", url: "/api/students/1/wrong-questions" });
     const body = response.json() as {
       entries: Array<{ unresolved: boolean }>;
       stats: {
@@ -318,10 +319,10 @@ describe.skipIf(!TEST_DATABASE_URL)("战斗 API 集成测试", () => {
 
   it("多知识点过滤时统计只反映过滤切片", async () => {
     await client.query("INSERT INTO question_knowledge (question_id, knowledge_id, weight) VALUES (1, 2, 0.5)");
-    await app.inject({ method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "B", knowledgeId: 1 } });
-    await app.inject({ method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "B", knowledgeId: 2 } });
+    await app.inject({ ...asUser(1, "student"), method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "B", knowledgeId: 1 } });
+    await app.inject({ ...asUser(1, "student"), method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "B", knowledgeId: 2 } });
 
-    const response = await app.inject({ method: "GET", url: "/api/students/1/wrong-questions?knowledgeId=2" });
+    const response = await app.inject({ ...asUser(1, "student"), method: "GET", url: "/api/students/1/wrong-questions?knowledgeId=2" });
     const body = response.json() as {
       entries: unknown[];
       stats: { total: number; byKnowledge: Array<{ knowledgeId: number }> };
@@ -333,9 +334,9 @@ describe.skipIf(!TEST_DATABASE_URL)("战斗 API 集成测试", () => {
 
   it("重练答对：判分正确、销账（unresolved → 已解决）、不推进 build_level", async () => {
     // 先答错进错题本。
-    await app.inject({ method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "B", knowledgeId: 1 } });
+    await app.inject({ ...asUser(1, "student"), method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "B", knowledgeId: 1 } });
 
-    const review = await app.inject({
+    const review = await app.inject({ ...asUser(1, "student"),
       method: "POST",
       url: "/api/students/1/wrong-questions/review",
       payload: { questionId: 1, knowledgeId: 1, answer: "a" }, // 小写也判对（复用同一判分逻辑）
@@ -357,7 +358,7 @@ describe.skipIf(!TEST_DATABASE_URL)("战斗 API 集成测试", () => {
     expect(body.knowledgeId).toBe(1);
 
     // 销账：错题本里该题变已解决。
-    const wrong = await app.inject({ method: "GET", url: "/api/students/1/wrong-questions" });
+    const wrong = await app.inject({ ...asUser(1, "student"), method: "GET", url: "/api/students/1/wrong-questions" });
     const entries = (wrong.json() as { entries: Array<{ questionId: number; unresolved: boolean }> }).entries;
     expect(entries).toHaveLength(1);
     expect(entries[0]).toMatchObject({ questionId: 1, unresolved: false });
@@ -372,9 +373,9 @@ describe.skipIf(!TEST_DATABASE_URL)("战斗 API 集成测试", () => {
   });
 
   it("重练答错：仍在错题本（未解决），错误次数累计", async () => {
-    await app.inject({ method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "B", knowledgeId: 1 } });
+    await app.inject({ ...asUser(1, "student"), method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "B", knowledgeId: 1 } });
 
-    const review = await app.inject({
+    const review = await app.inject({ ...asUser(1, "student"),
       method: "POST",
       url: "/api/students/1/wrong-questions/review",
       payload: { questionId: 1, knowledgeId: 1, answer: "B" },
@@ -383,7 +384,7 @@ describe.skipIf(!TEST_DATABASE_URL)("战斗 API 集成测试", () => {
     expect(body.correct).toBe(false);
     expect(body.resolved).toBe(false);
 
-    const wrong = await app.inject({ method: "GET", url: "/api/students/1/wrong-questions" });
+    const wrong = await app.inject({ ...asUser(1, "student"), method: "GET", url: "/api/students/1/wrong-questions" });
     const entries = (wrong.json() as { entries: Array<{ unresolved: boolean; wrongCount: number }> }).entries;
     expect(entries[0]!.unresolved).toBe(true);
     expect(entries[0]!.wrongCount).toBe(2); // 首次答错 + 重练再错
@@ -391,27 +392,27 @@ describe.skipIf(!TEST_DATABASE_URL)("战斗 API 集成测试", () => {
 
   it("重练完整闭环：错→重练错→重练对→销账→再答错回到未解决", async () => {
     const post = (answer: string) =>
-      app.inject({ method: "POST", url: "/api/students/1/wrong-questions/review", payload: { questionId: 1, knowledgeId: 1, answer } });
+      app.inject({ ...asUser(1, "student"), method: "POST", url: "/api/students/1/wrong-questions/review", payload: { questionId: 1, knowledgeId: 1, answer } });
 
-    await app.inject({ method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "B", knowledgeId: 1 } });
+    await app.inject({ ...asUser(1, "student"), method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "B", knowledgeId: 1 } });
     await post("B"); // 重练又错
     await post("A"); // 重练答对 → 销账
 
-    let entries = ((await app.inject({ method: "GET", url: "/api/students/1/wrong-questions" })).json() as {
+    let entries = ((await app.inject({ ...asUser(1, "student"), method: "GET", url: "/api/students/1/wrong-questions" })).json() as {
       entries: Array<{ unresolved: boolean; wrongCount: number }>;
     }).entries;
     expect(entries[0]!.unresolved).toBe(false);
     expect(entries[0]!.wrongCount).toBe(2); // 累计错误历史保留
 
-    await app.inject({ method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "B", knowledgeId: 1 } });
-    entries = ((await app.inject({ method: "GET", url: "/api/students/1/wrong-questions" })).json() as {
+    await app.inject({ ...asUser(1, "student"), method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "B", knowledgeId: 1 } });
+    entries = ((await app.inject({ ...asUser(1, "student"), method: "GET", url: "/api/students/1/wrong-questions" })).json() as {
       entries: Array<{ unresolved: boolean }>;
     }).entries;
     expect(entries[0]!.unresolved).toBe(true);
   });
 
   it("重练校验：习题与知识点无关联 404；学生/习题不存在 404；空答案判错", async () => {
-    const badKnowledge = await app.inject({
+    const badKnowledge = await app.inject({ ...asUser(1, "student"),
       method: "POST",
       url: "/api/students/1/wrong-questions/review",
       payload: { questionId: 1, knowledgeId: 2, answer: "A" }, // q1 未关联 kp-b
@@ -419,15 +420,15 @@ describe.skipIf(!TEST_DATABASE_URL)("战斗 API 集成测试", () => {
     expect(badKnowledge.statusCode).toBe(404);
 
     expect(
-      (await app.inject({ method: "POST", url: "/api/students/999/wrong-questions/review", payload: { questionId: 1, knowledgeId: 1, answer: "A" } }))
+      (await app.inject({ ...asUser(1, "student"), method: "POST", url: "/api/students/999/wrong-questions/review", payload: { questionId: 1, knowledgeId: 1, answer: "A" } }))
         .statusCode,
     ).toBe(404);
     expect(
-      (await app.inject({ method: "POST", url: "/api/students/1/wrong-questions/review", payload: { questionId: 999, knowledgeId: 1, answer: "A" } }))
+      (await app.inject({ ...asUser(1, "student"), method: "POST", url: "/api/students/1/wrong-questions/review", payload: { questionId: 999, knowledgeId: 1, answer: "A" } }))
         .statusCode,
     ).toBe(404);
 
-    const empty = await app.inject({
+    const empty = await app.inject({ ...asUser(1, "student"),
       method: "POST",
       url: "/api/students/1/wrong-questions/review",
       payload: { questionId: 1, knowledgeId: 1, answer: "   " },
@@ -436,8 +437,8 @@ describe.skipIf(!TEST_DATABASE_URL)("战斗 API 集成测试", () => {
   });
 
   it("作答事实落库：重练也走 append-only 事实表（派生唯一事实源）", async () => {
-    await app.inject({ method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "B", knowledgeId: 1 } });
-    await app.inject({ method: "POST", url: "/api/students/1/wrong-questions/review", payload: { questionId: 1, knowledgeId: 1, answer: "A" } });
+    await app.inject({ ...asUser(1, "student"), method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "B", knowledgeId: 1 } });
+    await app.inject({ ...asUser(1, "student"), method: "POST", url: "/api/students/1/wrong-questions/review", payload: { questionId: 1, knowledgeId: 1, answer: "A" } });
 
     const rows = await client.query<{ correct: boolean }>(
       "SELECT correct FROM student_answer WHERE student_id = 1 AND question_id = 1 ORDER BY answered_at, id",

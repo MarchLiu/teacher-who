@@ -15,6 +15,7 @@
  *   涉及积分/货币等不可见副作用的动作不应这样做。
  */
 import { create } from "zustand";
+import { useAuthStore } from "./auth-store";
 import {
   answerResultSchema,
   exploreResultSchema,
@@ -81,7 +82,7 @@ export interface WrongBookState {
 }
 
 export interface StudentMapState {
-  /** 当前学生 id。用户系统未建，固定为种子的 demo 学生（id=1，见 seed.sql）。 */
+  /** 当前学生 id——登录学生的 user.id，由 App 在身份就绪后写入（里程碑 6）。 */
   studentId: number;
   /** 个人地图节点（含每个节点的探索状态）。 */
   nodes: StudentMapNode[];
@@ -117,7 +118,8 @@ export interface StudentMapState {
   reset: () => void;
 }
 
-/** demo 学生固定 id：种子数据创建的第一个学生。用户系统接入后由会话身份取代。 */
+/** 学生 id 占位：未登录时的默认值，登录后被真实 user.id 覆盖。
+ *  保留导出仅为兼容既有测试引用；新代码不应依赖它。 */
 export const DEMO_STUDENT_ID = 1;
 
 const initialBattle: BattleState = {
@@ -155,8 +157,15 @@ const initialState = {
 };
 
 async function fetchJson(url: string, init?: RequestInit): Promise<unknown> {
-  // init 为空时不传第二参：避免显式 undefined 干扰调用方（也让 fetch 单参语义更清晰）。
-  const response = init ? await fetch(url, init) : await fetch(url);
+  // 里程碑 6：所有 API 调用必须带凭证（httpOnly cookie）。
+  // credentials: "same-origin" 让同源请求自动携带 cookie，跨源不带（防泄漏）。
+  const withCredentials: RequestInit = { credentials: "same-origin", ...(init ?? {}) };
+  const response = await fetch(url, withCredentials);
+  // 401 全会话级语义：token 过期/用户被删/密钥轮换——降级回登录页。
+  // 集中在这里处理，调用点不需要各自判断（auth-store.handleUnauthorized 有幂等守卫）。
+  if (response.status === 401) {
+    useAuthStore.getState().handleUnauthorized();
+  }
   if (!response.ok) {
     // 错误响应里也尽量带上服务端给的机器可读码/消息，方便面板展示。
     let detail = `HTTP ${response.status} ${response.statusText}`;

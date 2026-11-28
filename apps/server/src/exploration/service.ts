@@ -151,8 +151,9 @@ export async function exploreKnowledge(
   return db.transaction().execute(async (trx) => {
     // ── 存在性校验 ────────────────────────────────────────────
     const student = await trx
-      .selectFrom("student")
+      .selectFrom("user")
       .select("id")
+      .where("role", "=", "student")
       .where("id", "=", studentId)
       .executeTakeFirst();
     if (!student) throw new ExploreError("STUDENT_NOT_FOUND", "学生不存在");

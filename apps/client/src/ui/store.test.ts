@@ -77,7 +77,7 @@ describe("学生地图 Zustand store", () => {
     expect(store.getState().status).toBe("success");
     expect(store.getState().nodes).toHaveLength(3);
     expect(store.getState().edges).toHaveLength(2);
-    expect(fetchMock).toHaveBeenCalledWith(`/api/students/${DEMO_STUDENT_ID}/map`);
+    expect(fetchMock.mock.calls[0]![0]).toBe(`/api/students/${DEMO_STUDENT_ID}/map`);
   });
 
   it("HTTP 失败时进入 error 状态并保留服务端错误消息", async () => {
@@ -296,7 +296,7 @@ describe("战斗流程（里程碑 4）", () => {
     expect(store.getState().battle.phase).toBe("answering");
     expect(store.getState().battle.questions).toHaveLength(2);
     expect(store.getState().battle.knowledgeId).toBe(1);
-    expect(fetchMock).toHaveBeenCalledWith(`/api/students/${DEMO_STUDENT_ID}/knowledge/1/questions`);
+    expect(fetchMock.mock.calls[0]![0]).toBe(`/api/students/${DEMO_STUDENT_ID}/knowledge/1/questions`);
   });
 
   it("知识点无题时进入 error 态并提示", async () => {
@@ -510,7 +510,7 @@ describe("错题本（里程碑 5）", () => {
     expect(store.getState().wrongBook.status).toBe("success");
     expect(store.getState().wrongBook.entries).toHaveLength(1);
     expect(store.getState().wrongBook.stats?.unresolved).toBe(1);
-    expect(fetchMock).toHaveBeenCalledWith(`/api/students/${DEMO_STUDENT_ID}/wrong-questions`);
+    expect(fetchMock.mock.calls.at(-1)![0]).toBe(`/api/students/${DEMO_STUDENT_ID}/wrong-questions`);
   });
 
   it("loadWrongBook 失败进入 error 态", async () => {
@@ -695,6 +695,6 @@ describe("错题本（里程碑 5）", () => {
     // 等 microtask 队列里的 loadWrongBook 完成。
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(fetchMock).toHaveBeenCalledTimes(3);
-    expect(fetchMock).toHaveBeenLastCalledWith(`/api/students/${DEMO_STUDENT_ID}/wrong-questions`);
+    expect(fetchMock.mock.calls.at(-1)![0]).toBe(`/api/students/${DEMO_STUDENT_ID}/wrong-questions`);
   });
 });

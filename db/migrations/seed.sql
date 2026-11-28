@@ -61,27 +61,11 @@ FROM question q JOIN knowledge_point kp ON kp.key = 'kp-fraction'
 WHERE q.key = 'q-fraction'
 ON CONFLICT (question_id, knowledge_id) DO NOTHING;
 
--- ── 里程碑 3：demo 学生与初始探索状态 ─────────────────────────────
--- 单学生占位（用户系统未建）：固定一个 demo 学生，前端默认以 ta 的视角打开地图。
--- 初始状态设计：
---   * 「加法」已探索（explored）——学生的起始城市/出生点；
---   * 与「加法」相邻的「减法」「数轴」预置为 explorable——
---     其实这两行不写也能由图推导出来，但显式落行让初始体验可预测、可调试，
---     且验证了「explorable 持久化」这条链路。
-INSERT INTO student (key, meta) VALUES
-  ('demo-student', '{"name": "演示学生"}')
-ON CONFLICT (key) DO NOTHING;
-
-INSERT INTO student_exploration (student_id, knowledge_id, state, explored_at)
-SELECT s.id, kp.id, 'explored', now()
-FROM student s JOIN knowledge_point kp ON kp.key = 'kp-addition'
-WHERE s.key = 'demo-student'
-ON CONFLICT (student_id, knowledge_id) DO NOTHING;
-
-INSERT INTO student_exploration (student_id, knowledge_id, state)
-SELECT s.id, kp.id, 'explorable'
-FROM student s JOIN knowledge_point kp ON kp.key IN ('kp-subtraction', 'kp-number-line')
-WHERE s.key = 'demo-student'
-ON CONFLICT (student_id, knowledge_id) DO NOTHING;
+-- ── 里程碑 6 注记：学生/账户种子已迁移到 db/seed-users.ts ───────────
+-- 原「demo-student + 初始探索状态」的种子在本文件里程碑 3 时代注入；
+-- 里程碑 6 引入用户系统后，账户密码需要 scrypt 哈希（SQL 表达不了），
+-- 统一由 tsx 脚本注入：DATABASE_URL=... pnpm seed:users
+-- 旧库升级路径：迁移 0004 自动把 demo-student 并入 user 表（id=1 保留），
+-- seed-users.ts 会把它「认领」为 student1，历史进度一行不动。
 
 COMMIT;

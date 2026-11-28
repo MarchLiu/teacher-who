@@ -171,8 +171,9 @@ export async function submitAnswer(
   return db.transaction().execute(async (trx) => {
     // ── 1. 存在性校验 ──────────────────────────────────────────
     const student = await trx
-      .selectFrom("student")
+      .selectFrom("user")
       .select("id")
+      .where("role", "=", "student")
       .where("id", "=", studentId)
       .executeTakeFirst();
     if (!student) throw new BattleError("STUDENT_NOT_FOUND", "学生不存在");
@@ -396,8 +397,9 @@ export async function reviewWrongQuestion(
 ): Promise<ReviewResult> {
   return db.transaction().execute(async (trx) => {
     const student = await trx
-      .selectFrom("student")
+      .selectFrom("user")
       .select("id")
+      .where("role", "=", "student")
       .where("id", "=", studentId)
       .executeTakeFirst();
     if (!student) throw new BattleError("STUDENT_NOT_FOUND", "学生不存在");

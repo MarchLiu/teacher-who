@@ -46,7 +46,7 @@ describe.skipIf(!TEST_DATABASE_URL)("PostgreSQL 集成测试", () => {
   beforeEach(async () => {
     // 清表顺序无所谓，CASCADE 会处理外键依赖。
     await client.query(
-      "TRUNCATE student_answer, question_knowledge_relevance, question_knowledge, question, knowledge_edge, knowledge_point, graph RESTART IDENTITY CASCADE",
+      "TRUNCATE student_answer, student_exploration, teacher_student, \"user\", question_knowledge_relevance, question_knowledge, question, knowledge_edge, knowledge_point, graph RESTART IDENTITY CASCADE",
     );
   });
 
@@ -66,13 +66,17 @@ describe.skipIf(!TEST_DATABASE_URL)("PostgreSQL 集成测试", () => {
       "question",
       "question_knowledge",
       "question_knowledge_relevance",
+      "user",
+      "teacher_student",
+      "student_exploration",
+      "student_answer",
       "_migrations",
     ]) {
       expect(names).toContain(expected);
     }
     // 迁移登记数等于仓库中的迁移文件数（第二次运行幂等跳过，不会重复登记）。
     const migrations = await client.query("SELECT count(*)::int AS n FROM _migrations");
-    expect(migrations.rows[0]!.n).toBe(3); // 0001_init + 0002_students + 0003_student_answer
+    expect(migrations.rows[0]!.n).toBe(4); // 0001_init + 0002_students + 0003_student_answer + 0004_users
   });
 
   it("CHECK 约束拒绝 weight > 1 的边", async () => {

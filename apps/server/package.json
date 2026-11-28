@@ -12,6 +12,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@fastify/cookie": "^11.1.5",
     "@fastify/websocket": "^11.0.2",
     "@teacher/shared": "workspace:*",
     "fastify": "^5.1.0",

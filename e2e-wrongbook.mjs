@@ -14,6 +14,26 @@
  */
 
 const BASE = "http://127.0.0.1:3000";
+
+// ── 里程碑 6：所有 /api/students/* 路由需要登录态 ──────────────
+// e2e 脚本以 student1（继承原 demo-student 进度的种子账户）身份登录，
+// 用 cookie 复用会话。fetch 不自动带跨请求的 cookie——手工提取转发。
+const loginResp = await fetch(`${BASE}/api/auth/login`, {
+  method: "POST", headers: { "content-type": "application/json" },
+  body: JSON.stringify({ username: "student1", password: "student123" }),
+});
+if (!loginResp.ok) {
+  console.error("登录失败：确认已执行 DATABASE_URL=... pnpm seed:users");
+  process.exit(1);
+}
+const sessionCookie = (loginResp.headers.get("set-cookie") ?? "").split(";")[0];
+// 包装一层 fetch：自动附带会话 cookie，脚本其余部分无感。
+const rawFetch = globalThis.fetch;
+globalThis.fetch = (url, init = {}) =>
+  rawFetch(url, {
+    ...init,
+    headers: { ...(init.headers ?? {}), cookie: sessionCookie },
+  });
 const j = (r) => r.json();
 
 // 0. 清理上一轮验收痕迹，保证可重复执行。
