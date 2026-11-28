@@ -1,18 +1,20 @@
-# 开发用 PostgreSQL：docker compose up -d postgres
-# 仅为便利开发而提供；本机已装 PG 时可以不使用。
+# 可选便利：docker compose up -d postgres（或 pnpm db:up）
+# 仅供分发 / CI / 本机没有 PostgreSQL 时使用——不是开发必须路径。
+# 本机已装 PG 时优先直连本机实例（见 README「数据库三种用法」）。
+# 对应连接串：postgresql://postgres:postgres@localhost:5432/who
 services:
   postgres:
     image: postgres:17
     environment:
-      POSTGRES_USER: teacher
-      POSTGRES_PASSWORD: teacher
-      POSTGRES_DB: teacher_who
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: who
     ports:
       - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U teacher -d teacher_who"]
+      test: ["CMD-SHELL", "pg_isready -U postgres -d who"]
       interval: 2s
       timeout: 3s
       retries: 10
