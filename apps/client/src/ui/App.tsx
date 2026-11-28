@@ -1,26 +1,26 @@
 /**
  * App —— 页面装配：Phaser 画布 + 状态角标 + React 详情面板。
  *
- * 数据流一眼看懂：
- *   后端 API → store.loadGraph → store.nodes/edges → Phaser 重绘
- *   Phaser 点击 → bridge.emit('node:select') → 下方监听器 → store.selectNode → 面板出现
+ * 数据流一眼看懂（里程碑 3 的学生视角版）：
+ *   后端个人地图 API → store.loadMap → store.nodes/edges（含探索状态）→ Phaser 迷雾渲染
+ *   Phaser 点击 → bridge.emit('node:select') → store.selectNode → 面板出现
+ *   面板「探索」按钮 → store.exploreNode（乐观更新）→ 服务端确认 → bridge.emit('explore:success') → 点亮动画
  */
 import { useEffect } from "react";
 import { gameBridge } from "../bridge";
 import { GameCanvas } from "../game/GameCanvas";
 import { bindGameBridgeToStore } from "./bindGameBridge";
 import { NodeDetailPanel } from "./NodeDetailPanel";
-import { useGraphStore } from "./store";
+import { useMapStore } from "./store";
 
 export function App() {
-  const status = useGraphStore((state) => state.status);
-  const error = useGraphStore((state) => state.error);
-  const nodeCount = useGraphStore((state) => state.nodes.length);
-  const edgeCount = useGraphStore((state) => state.edges.length);
+  const status = useMapStore((state) => state.status);
+  const error = useMapStore((state) => state.error);
+  const nodes = useMapStore((state) => state.nodes);
 
   useEffect(() => {
-    // 页面首次进入即加载 demo 图谱。后端 seed 的图谱 key 是 demo-graph。
-    void useGraphStore.getState().loadGraph("demo-graph");
+    // 页面首次进入即加载 demo 学生的个人地图。
+    void useMapStore.getState().loadMap();
   }, []);
 
   useEffect(() => {
@@ -28,13 +28,16 @@ export function App() {
     return bindGameBridgeToStore(gameBridge);
   }, []);
 
+  const exploredCount = nodes.filter((n) => n.state === "explored").length;
+  const explorableCount = nodes.filter((n) => n.state === "explorable").length;
+
   const statusText =
     status === "loading"
-      ? "正在加载图谱…"
+      ? "正在展开个人地图…"
       : status === "error"
         ? `加载失败：${error ?? "未知错误"}`
         : status === "success"
-          ? `${nodeCount} 个知识点 · ${edgeCount} 条边`
+          ? `已点亮 ${exploredCount} · 可探索 ${explorableCount}`
           : "准备加载";
 
   return (
@@ -43,7 +46,7 @@ export function App() {
       <div className={`status-pill status-pill--${status}`} role="status">
         {statusText}
       </div>
-      <div className="gesture-hint">拖拽平移 · 滚轮/双指缩放 · 点击节点查看详情</div>
+      <div className="gesture-hint">拖拽平移 · 滚轮/双指缩放 · 点击发光节点开始探索</div>
       <NodeDetailPanel />
     </main>
   );

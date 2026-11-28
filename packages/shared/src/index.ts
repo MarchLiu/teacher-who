@@ -120,5 +120,70 @@ export const publishGraphResultSchema = z.object({
 });
 export type PublishGraphResult = z.infer<typeof publishGraphResultSchema>;
 
+// ────────────────────────────────────────────────────────────────
+// 学生探索（里程碑 3：探索/点亮核心循环）
+//
+// 状态机语义（对应 db/migrations/0002_students.sql 的注释）：
+//   unexplored  战争迷雾——与已探索区域不相邻，地图上看不到名字
+//   explorable  可探索——与任意已探索节点相邻，可执行「探索」动作
+//   explored    已点亮——学生已占领这个知识点
+//   developing  建设中（待确认：里程碑 4 习题答对后推进）
+//   mastered    已掌握（待确认：终态规则未冻结）
+// ────────────────────────────────────────────────────────────────
+
+export const explorationStateSchema = z.enum([
+  "unexplored",
+  "explorable",
+  "explored",
+  "developing",
+  "mastered",
+]);
+export type ExplorationState = z.infer<typeof explorationStateSchema>;
+
+/** 学生（业务 key + JSONB meta，对齐 student 表）。 */
+export const studentSchema = z.object({
+  id: z.number().int().positive(),
+  key: z.string().min(1),
+  meta: z.record(z.unknown()).default({}),
+});
+export type Student = z.infer<typeof studentSchema>;
+
+/**
+ * 学生个人地图中的一个节点：知识点本身 + 该学生的探索状态。
+ * buildLevel（建设度）数值规则待确认，当前只是持久化占位。
+ */
+export const studentMapNodeSchema = z.object({
+  id: z.number().int().positive(),
+  key: z.string().min(1),
+  meta: z.record(z.unknown()).default({}),
+  state: explorationStateSchema,
+  exploredAt: z.string().datetime({ offset: true }).nullable(),
+  buildLevel: z.number().int().min(0),
+});
+export type StudentMapNode = z.infer<typeof studentMapNodeSchema>;
+
+/** GET /api/students/:id/map 的响应：个人视角的完整地图切片。 */
+export const studentMapSchema = z.object({
+  studentId: z.number().int().positive(),
+  graphKey: z.string(),
+  nodes: z.array(studentMapNodeSchema),
+  edges: z.array(knowledgeEdgeSchema),
+});
+export type StudentMap = z.infer<typeof studentMapSchema>;
+
+/** POST /api/students/:id/explore 的输入。 */
+export const exploreInputSchema = z.object({
+  knowledgeId: z.number().int().positive(),
+});
+export type ExploreInput = z.infer<typeof exploreInputSchema>;
+
+/** POST /api/students/:id/explore 的响应：探索结果 + 新解锁的可探索节点。 */
+export const exploreResultSchema = z.object({
+  node: studentMapNodeSchema,
+  /** 本次探索后新变为 explorable 的知识点 id（前端用它做「迷雾散开」动画）。 */
+  newlyExplorableIds: z.array(z.number().int().positive()),
+});
+export type ExploreResult = z.infer<typeof exploreResultSchema>;
+
 // 游戏层 ↔ UI 层事件契约（见 game-events.ts 顶部说明）。
 export * from "./game-events.js";

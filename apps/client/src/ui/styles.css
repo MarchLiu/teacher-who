@@ -210,3 +210,27 @@ button {
     font-size: 13px;
   }
 }
+
+/* ── 里程碑 3：探索/点亮 ─────────────────────────────────────── */
+.detail-panel__fog-hint {
+  margin: 18px 0 6px;
+  color: #7488a3;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.detail-panel__error {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border: 1px solid rgb(248 113 113 / 45%);
+  border-radius: 10px;
+  background: rgb(127 29 29 / 30%);
+  color: #fecaca;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.detail-panel__tbc {
+  color: #91a9c4;
+  font-size: 12px;
+}

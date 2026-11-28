@@ -66,6 +66,34 @@ export interface QuestionKnowledgeRelevanceTable {
   graph_version: number;
 }
 
+export interface StudentTable {
+  id: Generated<number>;
+  key: string;
+  meta: Generated<Record<string, unknown>>;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+}
+
+/**
+ * 学生探索进度。state 在数据库里是 text + CHECK 约束，
+ * TS 侧收敛为字面量联合——与 shared 的 explorationStateSchema 保持一致。
+ */
+export type ExplorationStateLiteral =
+  | "unexplored"
+  | "explorable"
+  | "explored"
+  | "developing"
+  | "mastered";
+
+export interface StudentExplorationTable {
+  student_id: number;
+  knowledge_id: number;
+  state: ExplorationStateLiteral;
+  explored_at: Date | null;
+  build_level: Generated<number>;
+  updated_at: Generated<Date>;
+}
+
 /** Kysely 的数据库句柄类型：`Kysely<Database>` 之后所有 query builder 都有类型检查。 */
 export interface Database {
   graph: GraphTable;
@@ -74,4 +102,6 @@ export interface Database {
   question: QuestionTable;
   question_knowledge: QuestionKnowledgeTable;
   question_knowledge_relevance: QuestionKnowledgeRelevanceTable;
+  student: StudentTable;
+  student_exploration: StudentExplorationTable;
 }

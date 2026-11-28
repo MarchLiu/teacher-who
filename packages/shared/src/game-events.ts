@@ -22,6 +22,22 @@ export interface GameEventMap {
   };
   /** 请求关闭详情面板（预留：未来游戏层/快捷键也可以触发关闭）。 */
   "panel:close": Record<string, never>;
+  /**
+   * 探索成功（UI 层在服务端确认后发布；游戏层用它播节点点亮动画）。
+   * newlyExplorableIds 是本次探索新解锁的相邻节点——游戏层对它们播「迷雾散开」反馈。
+   */
+  "explore:success": {
+    knowledgePointId: number;
+    newlyExplorableIds: number[];
+  };
+  /**
+   * 探索失败（UI 层在乐观更新回滚后发布；游戏层可播抖动/错误反馈）。
+   * reason 是给人看的消息，不做机器分支。
+   */
+  "explore:failed": {
+    knowledgePointId: number;
+    reason: string;
+  };
 }
 
 export type GameEventName = keyof GameEventMap;

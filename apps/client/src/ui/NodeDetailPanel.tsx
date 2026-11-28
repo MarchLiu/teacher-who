@@ -1,67 +1,135 @@
 /**
  * NodeDetailPanel —— 知识点详情面板（React 负责 UI，Phaser 不画表单/按钮）。
  *
- * 这是“游戏层做地图，UI 层做应用界面”的典型例子：
- * Phaser 发出 node:select，store 记录 selectedId，本组件订阅 selectedId 后渲染。
+ * 里程碑 3 的关键变化：「探索」从本地占位升级为真实服务端动作。
+ *   - 只有 explorable 状态的节点显示「探索」按钮；
+ *   - 点击后走 store.exploreNode（乐观更新+失败回滚）；
+ *   - 成功后通过事件桥发 explore:success，游戏层播点亮动画。
+ *
+ * 为什么动画事件在 UI 层发而不是 store 里发？
+ *   store 是纯粹的状态容器，不知道「动画」这种表现层概念；
+ *   面板（React）是「用户意图 → 领域动作 → 表现反馈」的编排者，
+ *   这正是分层约定里 UI 层的本职。
  */
-import { useGraphStore } from "./store";
+import { gameBridge } from "../bridge";
+import { useMapStore } from "./store";
 
 function displayName(metaName: unknown, fallback: string): string {
   return typeof metaName === "string" && metaName.length > 0 ? metaName : fallback;
 }
 
+/** 状态的中文展示名。迷雾中的节点不给任何信息（连名字都是「？」）。 */
+const STATE_LABELS: Record<string, string> = {
+  unexplored: "未知区域",
+  explorable: "可探索",
+  explored: "已点亮",
+  developing: "建设中",
+  mastered: "已掌握",
+};
+
 export function NodeDetailPanel() {
   // selector 订阅是 zustand 性能模型的核心：字段不变时本组件不重渲染。
-  const selectedId = useGraphStore((state) => state.selectedId);
-  const nodes = useGraphStore((state) => state.nodes);
-  const edges = useGraphStore((state) => state.edges);
-  const exploredIds = useGraphStore((state) => state.exploredIds);
-  const clearSelection = useGraphStore((state) => state.clearSelection);
-  const markExplored = useGraphStore((state) => state.markExplored);
+  const selectedId = useMapStore((state) => state.selectedId);
+  const nodes = useMapStore((state) => state.nodes);
+  const edges = useMapStore((state) => state.edges);
+  const exploringId = useMapStore((state) => state.exploringId);
+  const exploreError = useMapStore((state) => state.exploreError);
+  const clearSelection = useMapStore((state) => state.clearSelection);
+  const exploreNode = useMapStore((state) => state.exploreNode);
+  const clearExploreError = useMapStore((state) => state.clearExploreError);
 
   if (selectedId === null) return null;
-  const point = nodes.find((node) => node.id === selectedId);
-  if (!point) return null;
+  const node = nodes.find((n) => n.id === selectedId);
+  if (!node) return null;
 
-  const relatedEdges = edges.filter((edge) => edge.src === selectedId || edge.dst === selectedId);
-  const alreadyExplored = exploredIds.includes(selectedId);
+  const isFog = node.state === "unexplored";
+  const canExplore = node.state === "explorable";
+  const isExploring = exploringId === selectedId;
+
+  // 关联边统计对迷雾节点隐藏——信息遮蔽也是战争迷雾体验的一部分。
+  const relatedEdges = isFog
+    ? []
+    : edges.filter((edge) => edge.src === selectedId || edge.dst === selectedId);
+
+  const handleExplore = async () => {
+    clearExploreError();
+    const success = await exploreNode(selectedId);
+    if (success) {
+      // 探索成功：用服务端校准后的状态通知游戏层播动画。
+      // newlyExplorableIds 从 store 当前快照推导——与服务端确认一致。
+      const confirmed = useMapStore.getState().nodes;
+      const newly = confirmed
+        .filter(
+          (n) =>
+            n.state === "explorable" &&
+            useMapStore
+              .getState()
+              .edges.some(
+                (edge) =>
+                  (edge.src === selectedId && edge.dst === n.id) || (edge.dst === selectedId && edge.src === n.id),
+              ),
+        )
+        .map((n) => n.id);
+      gameBridge.emit("explore:success", { knowledgePointId: selectedId, newlyExplorableIds: newly });
+    } else {
+      const reason = useMapStore.getState().exploreError ?? "探索失败";
+      gameBridge.emit("explore:failed", { knowledgePointId: selectedId, reason });
+    }
+  };
 
   return (
     <aside className="detail-panel" aria-label="知识点详情">
       <div className="detail-panel__header">
         <div>
-          <p className="detail-panel__eyebrow">知识点</p>
-          <h2>{displayName(point.meta.name, point.key)}</h2>
+          <p className="detail-panel__eyebrow">{STATE_LABELS[node.state] ?? node.state}</p>
+          <h2>{isFog ? "？？" : displayName(node.meta.name, node.key)}</h2>
         </div>
         <button type="button" className="icon-button" onClick={clearSelection} aria-label="关闭详情面板">
           ×
         </button>
       </div>
 
-      <dl className="detail-list">
-        <div>
-          <dt>业务 key</dt>
-          <dd>{point.key}</dd>
-        </div>
-        <div>
-          <dt>直接关联</dt>
-          <dd>{relatedEdges.length} 条边</dd>
-        </div>
-        <div>
-          <dt>关联习题</dt>
-          <dd>占位：下一里程碑接入习题 API</dd>
-        </div>
-      </dl>
+      {isFog ? (
+        <p className="detail-panel__fog-hint">迷雾笼罩的区域。点亮相邻的知识点后，这里才会显现。</p>
+      ) : (
+        <dl className="detail-list">
+          <div>
+            <dt>业务 key</dt>
+            <dd>{node.key}</dd>
+          </div>
+          <div>
+            <dt>直接关联</dt>
+            <dd>{relatedEdges.length} 条边</dd>
+          </div>
+          <div>
+            <dt>建设度</dt>
+            <dd>
+              {node.buildLevel} 级<span className="detail-panel__tbc">（数值规则待确认）</span>
+            </dd>
+          </div>
+          {node.exploredAt && (
+            <div>
+              <dt>点亮于</dt>
+              <dd>{new Date(node.exploredAt).toLocaleString("zh-CN")}</dd>
+            </div>
+          )}
+        </dl>
+      )}
 
-      <button
-        type="button"
-        className="primary-button"
-        disabled={alreadyExplored}
-        onClick={() => markExplored(selectedId)}
-      >
-        {alreadyExplored ? "已标记探索" : "标记已探索（本地占位）"}
-      </button>
-      <p className="detail-panel__hint">当前仅写入内存 store 演示交互，学生进度落库将在后续里程碑实现。</p>
+      {canExplore && (
+        <button type="button" className="primary-button" disabled={isExploring} onClick={() => void handleExplore()}>
+          {isExploring ? "探索中…" : "🔦 探索这个知识点"}
+        </button>
+      )}
+      {node.state === "explored" && (
+        <p className="detail-panel__hint">已点亮的领地。后续里程碑：做习题推进「建设」，点亮更多。</p>
+      )}
+
+      {exploreError && (
+        <p className="detail-panel__error" role="alert">
+          {exploreError}
+        </p>
+      )}
     </aside>
   );
 }

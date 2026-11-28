@@ -70,9 +70,9 @@ describe.skipIf(!TEST_DATABASE_URL)("PostgreSQL 集成测试", () => {
     ]) {
       expect(names).toContain(expected);
     }
-    // 迁移登记恰好一次（第二次运行幂等跳过）。
+    // 迁移登记数等于仓库中的迁移文件数（第二次运行幂等跳过，不会重复登记）。
     const migrations = await client.query("SELECT count(*)::int AS n FROM _migrations");
-    expect(migrations.rows[0]!.n).toBe(1);
+    expect(migrations.rows[0]!.n).toBe(2); // 0001_init + 0002_students
   });
 
   it("CHECK 约束拒绝 weight > 1 的边", async () => {
