@@ -80,6 +80,28 @@ pnpm dev
 `pnpm dev` 启动时会自动加载 `apps/server/.env`（若存在）；也可以不用 `.env`，
 直接 `export DATABASE_URL=...` 后启动——显式 export 优先。
 
+## 启动前端开发服务
+
+前端是 `apps/client`（Vite + React + Zustand + Phaser）。先确保后端已按上节启动，
+再开一个终端运行：
+
+```bash
+pnpm dev:client
+# 浏览器打开 http://127.0.0.1:5173/
+```
+
+Vite 已把 `/api` 代理到 `http://127.0.0.1:3000`，所以前端代码只写相对 API 路径，
+开发时不需要处理 CORS。种子数据灌入后，页面会加载 `demo-graph` 的 7 个知识点与 6 条边，
+可拖拽平移、滚轮/双指缩放，点击节点打开 React 详情面板。
+
+同时启动前后端（适合本机开发，Ctrl-C 结束整个 shell 进程组）：
+
+```bash
+pnpm dev:all
+```
+
+也可以保持两个终端分别运行 `pnpm dev` 与 `pnpm dev:client`——这是排障时更清晰的方式。
+
 ## 运行测试
 
 ```bash
@@ -106,8 +128,12 @@ pnpm build
 ## 目录结构
 
 ```
+apps/client/        Vite + React + Zustand + Phaser 前端（知识地图原型）
+  src/game/         Phaser 场景与 canvas 适配器（只负责渲染/输入）
+  src/ui/           React 组件、Zustand store、桥接绑定
+  src/bridge/       游戏层 ↔ UI 层类型安全事件桥
 apps/server/        Fastify 后端（API / WebSocket / 图算法 / 相关度计算）
-packages/shared/    zod schema 与共享 TS 类型
+packages/shared/    zod schema、共享 TS 类型、前后端事件契约
 db/migrations/      版本化 SQL 迁移 + 手写迁移器 + 开发 seed
 documents/spec/     需求与技术调研（改动需用户同意）
 ```

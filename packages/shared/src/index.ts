@@ -119,3 +119,6 @@ export const publishGraphResultSchema = z.object({
   version: z.number().int().positive(),
 });
 export type PublishGraphResult = z.infer<typeof publishGraphResultSchema>;
+
+// 游戏层 ↔ UI 层事件契约（见 game-events.ts 顶部说明）。
+export * from "./game-events.js";

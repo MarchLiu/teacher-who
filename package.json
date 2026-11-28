@@ -12,6 +12,8 @@
     "typecheck": "pnpm -r run typecheck",
     "test": "pnpm -r run test",
     "dev": "pnpm --filter @teacher/server run dev",
+    "dev:client": "pnpm --filter @teacher/client run dev",
+    "dev:all": "pnpm run dev & pnpm run dev:client",
     "migrate": "tsx db/migrations/migrate.ts",
     "seed": "psql \"$DATABASE_URL\" -f db/migrations/seed.sql",
     "db:up": "docker compose up -d postgres",

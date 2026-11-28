@@ -1,0 +1,212 @@
+/* 移动端优先基础样式：默认布局按手机设计，再用媒体查询增强桌面体验。 */
+:root {
+  color-scheme: dark;
+  font-family:
+    system-ui,
+    -apple-system,
+    BlinkMacSystemFont,
+    "PingFang SC",
+    "Microsoft YaHei",
+    sans-serif;
+  background: #101827;
+  color: #e5f2ff;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+}
+
+body {
+  /* 防止 iOS 双击/长按页面级缩放与弹性滚动干扰 Phaser 手势。 */
+  touch-action: none;
+  -webkit-tap-highlight-color: transparent;
+}
+
+button {
+  font: inherit;
+}
+
+.app-shell {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 100dvh;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 30%, #18243a 0%, #101827 58%, #0b1220 100%);
+}
+
+.game-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+.game-canvas canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.status-pill {
+  position: fixed;
+  top: calc(12px + env(safe-area-inset-top));
+  right: 12px;
+  z-index: 10;
+  max-width: min(72vw, 420px);
+  padding: 8px 12px;
+  border: 1px solid rgb(125 211 252 / 35%);
+  border-radius: 999px;
+  background: rgb(8 15 28 / 82%);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 28%);
+  color: #dff4ff;
+  font-size: 13px;
+  line-height: 1.35;
+  backdrop-filter: blur(10px);
+}
+
+.status-pill--error {
+  border-color: rgb(248 113 113 / 60%);
+  color: #fecaca;
+}
+
+.status-pill--loading {
+  color: #bae6fd;
+}
+
+.gesture-hint {
+  position: fixed;
+  left: 12px;
+  bottom: calc(10px + env(safe-area-inset-bottom));
+  z-index: 8;
+  max-width: 76vw;
+  color: rgb(229 242 255 / 68%);
+  font-size: 12px;
+  line-height: 1.4;
+  pointer-events: none;
+  text-shadow: 0 1px 8px rgb(0 0 0 / 70%);
+}
+
+.detail-panel {
+  position: fixed;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 20;
+  padding: 18px 18px calc(18px + env(safe-area-inset-bottom));
+  border: 1px solid rgb(125 211 252 / 24%);
+  border-bottom: 0;
+  border-radius: 22px 22px 0 0;
+  background: rgb(10 18 32 / 94%);
+  box-shadow: 0 -18px 48px rgb(0 0 0 / 42%);
+  backdrop-filter: blur(14px);
+}
+
+.detail-panel__header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.detail-panel__header h2 {
+  margin: 2px 0 0;
+  color: #f8fbff;
+  font-size: 24px;
+  line-height: 1.2;
+}
+
+.detail-panel__eyebrow {
+  margin: 0;
+  color: #7dd3fc;
+  font-size: 12px;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+.icon-button {
+  width: 44px;
+  height: 44px;
+  border: 1px solid rgb(229 242 255 / 18%);
+  border-radius: 999px;
+  background: rgb(255 255 255 / 8%);
+  color: #e5f2ff;
+  font-size: 28px;
+  line-height: 1;
+}
+
+.detail-list {
+  display: grid;
+  gap: 10px;
+  margin: 18px 0;
+}
+
+.detail-list div {
+  display: grid;
+  grid-template-columns: 82px 1fr;
+  gap: 12px;
+}
+
+.detail-list dt {
+  color: #8fb5d6;
+  font-size: 13px;
+}
+
+.detail-list dd {
+  margin: 0;
+  color: #eaf6ff;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.primary-button {
+  width: 100%;
+  min-height: 48px;
+  border: 0;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #0ea5e9, #2563eb);
+  color: white;
+  font-weight: 700;
+  box-shadow: 0 10px 28px rgb(37 99 235 / 30%);
+}
+
+.primary-button:disabled {
+  background: #31543f;
+  box-shadow: none;
+  color: #bbf7d0;
+}
+
+.detail-panel__hint {
+  margin: 10px 0 0;
+  color: #91a9c4;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+@media (min-width: 760px) {
+  /* 桌面/平板横屏：底部抽屉改为右侧栏，减少遮挡地图中心。 */
+  .detail-panel {
+    top: 0;
+    bottom: 0;
+    left: auto;
+    width: min(380px, 34vw);
+    padding: 24px;
+    border-right: 0;
+    border-bottom: 1px solid rgb(125 211 252 / 24%);
+    border-radius: 22px 0 0 22px;
+  }
+
+  .gesture-hint {
+    font-size: 13px;
+  }
+}

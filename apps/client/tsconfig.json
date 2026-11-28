@@ -1,0 +1,18 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // 浏览器打包场景与 Node 后端不同：Vite 负责解析/打包，
+    // 所以 TS 只需要做类型检查，使用 bundler 解析与 ESM 输出目标。
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "jsx": "react-jsx",
+    "types": ["vite/client"],
+    "noEmit": true,
+    // noEmit 下 outDir 不会真正使用；显式关闭声明输出。
+    "declaration": false,
+    "declarationMap": false,
+    "sourceMap": true
+  },
+  "include": ["src", "vite.config.ts"]
+}
