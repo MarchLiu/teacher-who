@@ -17,6 +17,7 @@
     "migrate": "tsx db/migrations/migrate.ts",
     "seed": "psql \"$DATABASE_URL\" -f db/migrations/seed.sql",
     "import:map": "tsx db/import-knowledge-map.ts",
+    "import:questions": "tsx db/import-questions.ts",
     "db:up": "docker compose up -d postgres",
     "db:down": "docker compose down"
   },

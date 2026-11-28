@@ -144,6 +144,18 @@ export class KnowledgeMapScene extends Phaser.Scene {
       }),
     );
 
+    // 战斗胜利 → 建设动画（翠绿升级闪圈 + 粒子）；战斗失利 → 暗红抖动提示。
+    this.unsubscribeBridge.push(
+      gameBridge.on("battle:correct", ({ knowledgePointId, buildLevel }) => {
+        this.playBuildAnimation(knowledgePointId, buildLevel);
+      }),
+    );
+    this.unsubscribeBridge.push(
+      gameBridge.on("battle:wrong", ({ knowledgePointId }) => {
+        this.playWrongAnimation(knowledgePointId);
+      }),
+    );
+
     this.registerCameraInput();
 
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.cleanupSubscriptions());
@@ -316,6 +328,23 @@ export class KnowledgeMapScene extends Phaser.Scene {
       ring.setFillStyle(0x000000, 0);
       this.ringObjects.push(ring);
 
+      // 建设度光环（里程碑 4）：buildLevel > 0 的点亮节点叠加翠绿色光环，
+      // 环数/透明度随等级加深——1~2 级单环淡光，3 级以上双环，5 级满环更亮。
+      // 视觉语义：城市「建设程度」，与 spec「做对习题推进建设」对应。
+      if (isLit(node.state) && node.buildLevel > 0) {
+        const haloAlpha = 0.25 + Math.min(1, node.buildLevel / 5) * 0.55;
+        const halo = this.add.circle(x, y, NODE_RADIUS + 11);
+        halo.setStrokeStyle(2 + node.buildLevel * 0.8, 0x34d399, haloAlpha);
+        halo.setFillStyle(0x000000, 0);
+        this.ringObjects.push(halo);
+        if (node.buildLevel >= 3) {
+          const outer = this.add.circle(x, y, NODE_RADIUS + 17);
+          outer.setStrokeStyle(1.5, 0x6ee7b7, haloAlpha * 0.55);
+          outer.setFillStyle(0x000000, 0);
+          this.ringObjects.push(outer);
+        }
+      }
+
       const circle = this.add.circle(x, y, NODE_RADIUS, fillColor, fillAlpha);
       if (selected) {
         circle.setStrokeStyle(4, COLORS.selectedRing, 1);
@@ -359,7 +388,9 @@ export class KnowledgeMapScene extends Phaser.Scene {
       }
 
       // 名称：迷雾中的节点不显示名字（「未知区域」），其余显示。
-      const labelText = node.state === "unexplored" ? "？" : nodeDisplayName(node);
+      // 点亮节点追加建设星级（★×buildLevel）——星标即建设度的可读表达。
+      const stars = isLit(node.state) && node.buildLevel > 0 ? " " + "★".repeat(Math.min(5, node.buildLevel)) : "";
+      const labelText = node.state === "unexplored" ? "？" : nodeDisplayName(node) + stars;
       const label = this.add
         .text(x, y + NODE_RADIUS + 18, labelText, {
           color: node.state === "unexplored" ? "#44566f" : isLit(node.state) ? "#ffe9b8" : "#a5e8f5",
@@ -445,6 +476,81 @@ export class KnowledgeMapScene extends Phaser.Scene {
         onComplete: () => hint.destroy(),
       });
     }
+  }
+
+  /**
+   * 战斗胜利的建设动画（里程碑 4）：
+   *   1. 翠绿闪圈从节点扩散——「建设完成一次」的即时正反馈；
+   *   2. 绿色粒子小规模喷发（复用 spark 纹理的变色逻辑：独立纹理，避免污染探索金）；
+   *   3. 满级（5 级）时追加一圈金色满冠闪环——封顶是稀有事件，值得差异化庆祝。
+   * 光环与星标的持久升级由 store 状态重绘自然承担，这里只播一次性动效。
+   */
+  private playBuildAnimation(knowledgePointId: number, buildLevel: number): void {
+    const visual = this.visualById.get(knowledgePointId);
+    if (!visual) return;
+    const { x, y } = visual;
+
+    const flash = this.add.circle(x, y, NODE_RADIUS + 12, 0x34d399, 0.85);
+    flash.setStrokeStyle(4, 0xa7f3d0, 1);
+    this.tweens.add({
+      targets: flash,
+      scale: { from: 0.4, to: 1.5 },
+      alpha: { from: 0.85, to: 0 },
+      duration: 550,
+      ease: "Cubic.easeOut",
+      onComplete: () => flash.destroy(),
+    });
+
+    if (!this.textures.exists("spark-green")) {
+      const gfx = this.make.graphics({ x: 0, y: 0 }, false);
+      gfx.fillStyle(0x6ee7b7, 1);
+      gfx.fillRect(0, 0, 6, 6);
+      gfx.generateTexture("spark-green", 6, 6);
+      gfx.destroy();
+    }
+    const emitter = this.add.particles(x, y, "spark-green", {
+      speed: { min: 50, max: 150 },
+      angle: { min: 0, max: 360 },
+      lifespan: 600,
+      quantity: 10,
+      scale: { start: 1.1, end: 0 },
+      emitting: false,
+    });
+    emitter.explode(10);
+    this.time.delayedCall(800, () => emitter.destroy());
+
+    // 满级追加金色满冠闪环。
+    if (buildLevel >= 5) {
+      const crown = this.add.circle(x, y, NODE_RADIUS + 22, 0xf5b942, 0);
+      crown.setStrokeStyle(3, 0xfde68a, 0.9);
+      this.tweens.add({
+        targets: crown,
+        scale: { from: 0.7, to: 1.35 },
+        alpha: { from: 0.9, to: 0 },
+        duration: 800,
+        delay: 200,
+        ease: "Sine.easeOut",
+        onComplete: () => crown.destroy(),
+      });
+    }
+  }
+
+  /** 战斗失利反馈：暗红小闪圈 + 短暂抖动提示「这一仗没打赢」。 */
+  private playWrongAnimation(knowledgePointId: number): void {
+    const visual = this.visualById.get(knowledgePointId);
+    if (!visual) return;
+    const { x, y } = visual;
+
+    const flash = this.add.circle(x, y, NODE_RADIUS + 8, 0xef4444, 0);
+    flash.setStrokeStyle(3, 0xf87171, 0.85);
+    this.tweens.add({
+      targets: flash,
+      scale: { from: 0.85, to: 1.15 },
+      alpha: { from: 0.85, to: 0 },
+      duration: 420,
+      ease: "Sine.easeOut",
+      onComplete: () => flash.destroy(),
+    });
   }
 
   /** 注册拖拽平移与滚轮缩放。Phaser 会统一抽象鼠标与单指触摸。 */

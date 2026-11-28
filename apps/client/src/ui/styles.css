@@ -234,3 +234,204 @@ button {
   color: #91a9c4;
   font-size: 12px;
 }
+
+/* ── 里程碑 4：习题/战斗流程 ─────────────────────────────────── */
+.battle-button {
+  margin-top: 14px;
+  background: linear-gradient(135deg, #d97706, #b45309);
+  box-shadow: 0 10px 28px rgb(217 119 6 / 32%);
+}
+
+.battle-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  padding: calc(14px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));
+  background: rgb(6 10 20 / 88%);
+  backdrop-filter: blur(16px);
+  overflow-y: auto;
+  touch-action: pan-y;
+}
+
+.battle-overlay__topbar {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.battle-overlay__eyebrow {
+  margin: 0;
+  color: #fbbf24;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.battle-overlay__score {
+  margin: 4px 0 0;
+  color: #8fb5d6;
+  font-size: 13px;
+}
+
+.battle-overlay__status {
+  margin: 40px 0;
+  color: #bae6fd;
+  text-align: center;
+}
+
+.battle-overlay__error {
+  margin: 24px 0;
+  padding: 18px;
+  border: 1px solid rgb(248 113 113 / 45%);
+  border-radius: 14px;
+  background: rgb(127 29 29 / 28%);
+  color: #fecaca;
+}
+
+.battle-card {
+  flex: 1;
+  padding: 18px;
+  border: 1px solid rgb(251 191 36 / 22%);
+  border-radius: 18px;
+  background: rgb(12 20 36 / 92%);
+  box-shadow: 0 16px 48px rgb(0 0 0 / 40%);
+}
+
+.battle-card__meta {
+  margin: 0 0 8px;
+  color: #94a3b8;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+}
+
+.battle-card__stem {
+  margin: 0 0 18px;
+  color: #f8fbff;
+  font-size: 18px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.battle-options {
+  display: grid;
+  gap: 10px;
+}
+
+.battle-option {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 52px;
+  padding: 12px 14px;
+  border: 1px solid rgb(125 211 252 / 26%);
+  border-radius: 12px;
+  background: rgb(30 58 95 / 42%);
+  color: #eaf6ff;
+  font-size: 15px;
+  line-height: 1.5;
+  text-align: left;
+}
+
+.battle-option:not(:disabled):active {
+  background: rgb(37 99 235 / 45%);
+}
+
+.battle-option:disabled {
+  opacity: 0.72;
+}
+
+.battle-option--correct {
+  border-color: rgb(52 211 153 / 70%);
+  background: rgb(6 78 59 / 55%);
+}
+
+.battle-option__letter {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 999px;
+  background: rgb(125 211 252 / 18%);
+  color: #7dd3fc;
+  font-weight: 700;
+}
+
+.battle-fill {
+  display: grid;
+  gap: 12px;
+}
+
+.battle-fill__input {
+  min-height: 52px;
+  padding: 12px 14px;
+  border: 1px solid rgb(125 211 252 / 30%);
+  border-radius: 12px;
+  background: rgb(8 15 28 / 80%);
+  color: #f8fbff;
+  font-size: 17px;
+}
+
+.battle-fill__input:focus {
+  outline: 2px solid rgb(56 189 248 / 55%);
+  outline-offset: 1px;
+}
+
+.battle-feedback {
+  margin-top: 18px;
+  padding: 16px;
+  border-radius: 14px;
+  line-height: 1.6;
+}
+
+.battle-feedback--correct {
+  border: 1px solid rgb(52 211 153 / 50%);
+  background: rgb(6 78 59 / 40%);
+}
+
+.battle-feedback--wrong {
+  border: 1px solid rgb(248 113 113 / 50%);
+  background: rgb(127 29 29 / 34%);
+}
+
+.battle-feedback__verdict {
+  margin: 0 0 8px;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.battle-feedback--correct .battle-feedback__verdict {
+  color: #6ee7b7;
+}
+
+.battle-feedback--wrong .battle-feedback__verdict {
+  color: #fca5a5;
+}
+
+.battle-feedback__answer {
+  margin: 0 0 6px;
+  color: #fde68a;
+  font-size: 14px;
+}
+
+.battle-feedback__analysis {
+  margin: 0 0 14px;
+  color: #d7e8f8;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+@media (min-width: 760px) {
+  .battle-overlay {
+    align-items: center;
+  }
+
+  .battle-overlay__topbar,
+  .battle-card {
+    width: min(640px, 92vw);
+  }
+}

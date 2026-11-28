@@ -185,5 +185,99 @@ export const exploreResultSchema = z.object({
 });
 export type ExploreResult = z.infer<typeof exploreResultSchema>;
 
+// ────────────────────────────────────────────────────────────────
+// 习题/战斗流程（里程碑 4）
+//
+// 题目 content 的结构在本里程碑冻结：
+//   type: "choice" 单选——answer 为选项字母（如 "A"），options 必须有该键；
+//   type: "fill"   填空——answer 为参考答案文本，判分走归一化精确匹配
+//                  （数学等价判分待确认，见 server battle/service.ts）。
+// ────────────────────────────────────────────────────────────────
+
+export const questionDifficultySchema = z.number().int().min(1).max(5);
+
+export const questionContentSchema = z.object({
+  type: z.enum(["choice", "fill"]),
+  stem: z.string().min(1),
+  options: z.record(z.string()).optional(),
+  answer: z.string().min(1),
+  analysis: z.string().min(1),
+  difficulty: questionDifficultySchema.optional(),
+});
+export type QuestionContent = z.infer<typeof questionContentSchema>;
+
+/**
+ * 出题列表中的题目内容：剥离答案与解析——
+ * 练习列表在作答前下发，答案只能随判分结果揭晓（POST /answer 响应）。
+ * 判分在服务端做，前端自始至终不需要预知的答案。
+ */
+export const publicQuestionContentSchema = questionContentSchema.omit({ answer: true, analysis: true });
+export type PublicQuestionContent = z.infer<typeof publicQuestionContentSchema>;
+
+/** GET /api/students/:id/knowledge/:knowledgeId/questions 的单题视图。 */
+export const battleQuestionSchema = z.object({
+  questionId: z.number().int().positive(),
+  key: z.string(),
+  content: publicQuestionContentSchema,
+  /** 与本知识点的相关度（物化表优先，直接关联兜底），降序排序依据。 */
+  relevance: z.number().min(0).max(1),
+  /** 排序来源：materialized=物化相关度表；direct=直接关联权重兜底。 */
+  relevanceSource: z.enum(["materialized", "direct"]),
+});
+export type BattleQuestion = z.infer<typeof battleQuestionSchema>;
+
+export const knowledgeQuestionsResultSchema = z.object({
+  knowledgeId: z.number().int().positive(),
+  questions: z.array(battleQuestionSchema),
+});
+export type KnowledgeQuestionsResult = z.infer<typeof knowledgeQuestionsResultSchema>;
+
+/** POST /api/students/:id/answer 的输入。knowledgeId 缺省时后端取权重最高的直接关联知识点。 */
+export const answerInputSchema = z.object({
+  questionId: z.number().int().positive(),
+  answer: z.string().max(200),
+  knowledgeId: z.number().int().positive().optional(),
+});
+export type AnswerInput = z.infer<typeof answerInputSchema>;
+
+export const answerResultSchema = z.object({
+  correct: z.boolean(),
+  /** 标准答案与解析：判分后立即下发（练习场景即时反馈，不做「答案隐藏」）。 */
+  correctAnswer: z.string(),
+  analysis: z.string(),
+  /** 作答记账的知识点及其建设度变化。 */
+  knowledgeId: z.number().int().positive(),
+  buildLevel: z.number().int().min(0),
+  buildLevelCap: z.number().int().positive(),
+  state: explorationStateSchema,
+  /** correct=false 时提示已进错题本（未解决）。 */
+  recordedToWrongBook: z.boolean(),
+});
+export type AnswerResult = z.infer<typeof answerResultSchema>;
+
+/** 错题本条目（由 student_answer 派生，非物化表——见 0003 迁移注释）。 */
+export const wrongQuestionEntrySchema = z.object({
+  questionId: z.number().int().positive(),
+  key: z.string(),
+  content: questionContentSchema,
+  knowledgeId: z.number().int().positive(),
+  knowledgeKey: z.string(),
+  knowledgeName: z.string(),
+  /** 最近一次作答时间与答案。 */
+  lastAnsweredAt: z.string().datetime({ offset: true }),
+  lastAnswer: z.string(),
+  /** 累计答错次数。 */
+  wrongCount: z.number().int().positive(),
+  /** 最近一次是否为答错（false = 已解决：曾经错过但后来答对了）。 */
+  unresolved: z.boolean(),
+});
+export type WrongQuestionEntry = z.infer<typeof wrongQuestionEntrySchema>;
+
+export const wrongQuestionsResultSchema = z.object({
+  studentId: z.number().int().positive(),
+  entries: z.array(wrongQuestionEntrySchema),
+});
+export type WrongQuestionsResult = z.infer<typeof wrongQuestionsResultSchema>;
+
 // 游戏层 ↔ UI 层事件契约（见 game-events.ts 顶部说明）。
 export * from "./game-events.js";

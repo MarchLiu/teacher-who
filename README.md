@@ -69,6 +69,13 @@ pnpm migrate
 pnpm seed
 ```
 
+灌入高考数学知识地图（80 节点/80 边）与起始区域习题种子（41 题）：
+
+```bash
+pnpm import:map         # 知识地图幂等导入（documents/knowledge-map-draft.json）
+pnpm import:questions   # 习题幂等导入（db/questions-gaokao-starter.json）+ 自动重算相关度
+```
+
 ## 启动后端开发服务
 
 ```bash

@@ -10,6 +10,7 @@ import { useEffect } from "react";
 import { gameBridge } from "../bridge";
 import { GameCanvas } from "../game/GameCanvas";
 import { bindGameBridgeToStore } from "./bindGameBridge";
+import { BattleOverlay } from "./BattleOverlay";
 import { NodeDetailPanel } from "./NodeDetailPanel";
 import { useMapStore } from "./store";
 
@@ -48,6 +49,7 @@ export function App() {
       </div>
       <div className="gesture-hint">拖拽平移 · 滚轮/双指缩放 · 点击发光节点开始探索</div>
       <NodeDetailPanel />
+      <BattleOverlay />
     </main>
   );
 }

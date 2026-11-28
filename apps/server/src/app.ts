@@ -24,6 +24,7 @@ import wsPlugin from "./plugins/ws.js";
 import { graphRoutes } from "./routes/graph.js";
 import { relevanceRoutes } from "./routes/relevance.js";
 import { studentRoutes } from "./routes/students.js";
+import { battleRoutes } from "./routes/battle.js";
 
 export interface BuildAppOptions {
   databaseUrl: string;
@@ -45,6 +46,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await app.register(graphRoutes);
   await app.register(relevanceRoutes);
   await app.register(studentRoutes);
+  await app.register(battleRoutes);
 
   // 健康检查：编排/监控/开发自检用。
   app.get("/healthz", async () => ({ ok: true }));

@@ -8,7 +8,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMapStore, nodeStateOf, DEMO_STUDENT_ID } from "./store";
-import type { StudentMapNode } from "@teacher/shared";
+import type { BattleQuestion, StudentMapNode } from "@teacher/shared";
 
 function makeNode(id: number, key: string, state: StudentMapNode["state"]): StudentMapNode {
   return {
@@ -229,5 +229,204 @@ describe("学生地图 Zustand store", () => {
 
     resolveRequest?.(jsonResponse({ node: makeNode(2, "减法", "explored"), newlyExplorableIds: [3] }));
     await pending;
+  });
+});
+
+// ────────────────────────────────────────────────────────────────
+// 里程碑 4：战斗（答题）流程
+// 重点覆盖：
+//   - startBattle 拉题入会话、空题/失败进 error 态；
+//   - submitBattleAnswer 答对时把服务端建设度真源回写地图节点；
+//   - 答题不做乐观更新（feedback 必须等服务端）；
+//   - nextBattleQuestion 循环推进、closeBattle 复位。
+// ────────────────────────────────────────────────────────────────
+
+function makeBattleQuestion(questionId: number): BattleQuestion {
+  return {
+    questionId,
+    key: `q${questionId}`,
+    content: {
+      type: "choice",
+      stem: "1+1=?",
+      options: { A: "2", B: "3" },
+      difficulty: 1,
+    },
+    relevance: 1,
+    relevanceSource: "direct",
+  };
+}
+
+function makeAnswerResult(overrides?: Partial<{
+  correct: boolean;
+  knowledgeId: number;
+  buildLevel: number;
+  state: "explored" | "developing";
+}>) {
+  return {
+    correct: overrides?.correct ?? true,
+    correctAnswer: "A",
+    analysis: "解析",
+    knowledgeId: overrides?.knowledgeId ?? 1,
+    buildLevel: overrides?.buildLevel ?? 1,
+    buildLevelCap: 5,
+    state: overrides?.state ?? "developing",
+    recordedToWrongBook: !(overrides?.correct ?? true),
+  };
+}
+
+describe("战斗流程（里程碑 4）", () => {
+  beforeEach(() => {
+    vi.stubGlobal("fetch", vi.fn());
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("startBattle 拉取题目并进入 answering 态", async () => {
+    const fetchMock = vi.mocked(fetch);
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ knowledgeId: 1, questions: [makeBattleQuestion(1), makeBattleQuestion(2)] }),
+    );
+
+    const store = createMapStore();
+    const ok = await store.getState().startBattle(1);
+
+    expect(ok).toBe(true);
+    expect(store.getState().battle.phase).toBe("answering");
+    expect(store.getState().battle.questions).toHaveLength(2);
+    expect(store.getState().battle.knowledgeId).toBe(1);
+    expect(fetchMock).toHaveBeenCalledWith(`/api/students/${DEMO_STUDENT_ID}/knowledge/1/questions`);
+  });
+
+  it("知识点无题时进入 error 态并提示", async () => {
+    const fetchMock = vi.mocked(fetch);
+    fetchMock.mockResolvedValueOnce(jsonResponse({ knowledgeId: 1, questions: [] }));
+
+    const store = createMapStore();
+    const ok = await store.getState().startBattle(1);
+
+    expect(ok).toBe(false);
+    expect(store.getState().battle.phase).toBe("error");
+    expect(store.getState().battle.error).toContain("还没有可挑战的习题");
+  });
+
+  it("拉题网络失败进入 error 态", async () => {
+    const fetchMock = vi.mocked(fetch);
+    fetchMock.mockRejectedValueOnce(new Error("network down"));
+
+    const store = createMapStore();
+    expect(await store.getState().startBattle(1)).toBe(false);
+    expect(store.getState().battle.phase).toBe("error");
+    expect(store.getState().battle.error).toContain("network down");
+  });
+
+  it("submitBattleAnswer 答对：进入 feedback 并把服务端建设度回写地图节点", async () => {
+    const fetchMock = vi.mocked(fetch);
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ knowledgeId: 1, questions: [makeBattleQuestion(1)] }))
+      .mockResolvedValueOnce(jsonResponse(makeAnswerResult({ correct: true, buildLevel: 3, state: "developing" })));
+
+    const store = createMapStore();
+    store.setState({ nodes: [makeNode(1, "加法", "explored")], status: "success" });
+    await store.getState().startBattle(1);
+
+    const result = await store.getState().submitBattleAnswer("A");
+
+    expect(result?.correct).toBe(true);
+    const battle = store.getState().battle;
+    expect(battle.phase).toBe("feedback");
+    expect(battle.correctCount).toBe(1);
+    expect(battle.answeredCount).toBe(1);
+    // 服务端真源回写：buildLevel 3 + 晋级 developing。
+    const node = store.getState().nodes.find((n) => n.id === 1)!;
+    expect(node.buildLevel).toBe(3);
+    expect(node.state).toBe("developing");
+  });
+
+  it("submitBattleAnswer 答错：不回写建设度，recordedToWrongBook 为 true", async () => {
+    const fetchMock = vi.mocked(fetch);
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ knowledgeId: 1, questions: [makeBattleQuestion(1)] }))
+      .mockResolvedValueOnce(jsonResponse(makeAnswerResult({ correct: false })));
+
+    const store = createMapStore();
+    store.setState({ nodes: [makeNode(1, "加法", "explored")], status: "success" });
+    await store.getState().startBattle(1);
+
+    const result = await store.getState().submitBattleAnswer("B");
+
+    expect(result?.correct).toBe(false);
+    expect(result?.recordedToWrongBook).toBe(true);
+    expect(store.getState().battle.correctCount).toBe(0);
+    // 节点不被污染：答错不改建设度。
+    expect(store.getState().nodes.find((n) => n.id === 1)!.buildLevel).toBe(0);
+  });
+
+  it("答题不做乐观更新：提交未返回时保持 answering 态", async () => {
+    const fetchMock = vi.mocked(fetch);
+    fetchMock.mockResolvedValueOnce(jsonResponse({ knowledgeId: 1, questions: [makeBattleQuestion(1)] }));
+
+    const store = createMapStore();
+    await store.getState().startBattle(1);
+
+    let resolveSubmit: ((r: Response) => void) | undefined;
+    fetchMock.mockImplementationOnce(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveSubmit = resolve;
+        }),
+    );
+    const pending = store.getState().submitBattleAnswer("A");
+    // 未返回前不是 feedback——判分结论必须等真源。
+    expect(store.getState().battle.phase).toBe("answering");
+
+    resolveSubmit?.(jsonResponse(makeAnswerResult({ correct: true })));
+    await pending;
+    expect(store.getState().battle.phase).toBe("feedback");
+  });
+
+  it("非 answering 态不允许提交（不发请求）", async () => {
+    const fetchMock = vi.mocked(fetch);
+    const store = createMapStore();
+    expect(await store.getState().submitBattleAnswer("A")).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("nextBattleQuestion 推进到下一题并在末尾循环", async () => {
+    const fetchMock = vi.mocked(fetch);
+    fetchMock
+      .mockResolvedValueOnce(
+        jsonResponse({ knowledgeId: 1, questions: [makeBattleQuestion(1), makeBattleQuestion(2)] }),
+      )
+      // Response body 是一次性资源：多次提交必须每次新建响应（否则第二次读 body 报错）。
+      .mockImplementation(() => Promise.resolve(jsonResponse(makeAnswerResult({ correct: true }))));
+
+    const store = createMapStore();
+    await store.getState().startBattle(1);
+    await store.getState().submitBattleAnswer("A");
+
+    store.getState().nextBattleQuestion();
+    expect(store.getState().battle.phase).toBe("answering");
+    expect(store.getState().battle.currentIndex).toBe(1);
+    expect(store.getState().battle.lastResult).toBeNull();
+
+    // 第二题答完后再推进：循环回第一题（练熟为止）。
+    await store.getState().submitBattleAnswer("A");
+    store.getState().nextBattleQuestion();
+    expect(store.getState().battle.currentIndex).toBe(0);
+  });
+
+  it("closeBattle 复位会话", async () => {
+    const fetchMock = vi.mocked(fetch);
+    fetchMock.mockResolvedValueOnce(jsonResponse({ knowledgeId: 1, questions: [makeBattleQuestion(1)] }));
+
+    const store = createMapStore();
+    await store.getState().startBattle(1);
+    store.getState().closeBattle();
+
+    expect(store.getState().battle.phase).toBe("idle");
+    expect(store.getState().battle.questions).toHaveLength(0);
+    expect(store.getState().battle.knowledgeId).toBeNull();
   });
 });

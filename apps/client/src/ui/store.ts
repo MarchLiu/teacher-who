@@ -16,14 +16,40 @@
  */
 import { create } from "zustand";
 import {
+  answerResultSchema,
   exploreResultSchema,
+  knowledgeQuestionsResultSchema,
   studentMapSchema,
+  type AnswerResult,
+  type BattleQuestion,
   type ExplorationState,
   type KnowledgeEdge,
   type StudentMapNode,
 } from "@teacher/shared";
 
 export type MapLoadStatus = "idle" | "loading" | "success" | "error";
+
+/**
+ * 战斗（答题）界面的会话状态（里程碑 4）。
+ *   phase: idle       没有战斗；
+ *          loading    正在拉取该知识点的题目；
+ *          answering  答题中（current 指向当前题）；
+ *          feedback   已提交、展示正误与解析；
+ *          error      拉题/提交失败。
+ * 一次战斗只围绕一个知识点（knowledgeId）展开——「按知识点开战」。
+ */
+export interface BattleState {
+  knowledgeId: number | null;
+  phase: "idle" | "loading" | "answering" | "feedback" | "error";
+  questions: BattleQuestion[];
+  currentIndex: number;
+  /** 最近一次判分结果（feedback 阶段展示）。 */
+  lastResult: AnswerResult | null;
+  /** 本次战斗的战果统计（结束时展示）。 */
+  correctCount: number;
+  answeredCount: number;
+  error: string | null;
+}
 
 export interface StudentMapState {
   /** 当前学生 id。用户系统未建，固定为种子的 demo 学生（id=1，见 seed.sql）。 */
@@ -39,16 +65,32 @@ export interface StudentMapState {
   exploreError: string | null;
   status: MapLoadStatus;
   error: string | null;
+  battle: BattleState;
   loadMap: () => Promise<void>;
   selectNode: (id: number | null) => void;
   clearSelection: () => void;
   exploreNode: (id: number) => Promise<boolean>;
   clearExploreError: () => void;
+  startBattle: (knowledgeId: number) => Promise<boolean>;
+  submitBattleAnswer: (answer: string) => Promise<AnswerResult | null>;
+  nextBattleQuestion: () => void;
+  closeBattle: () => void;
   reset: () => void;
 }
 
 /** demo 学生固定 id：种子数据创建的第一个学生。用户系统接入后由会话身份取代。 */
 export const DEMO_STUDENT_ID = 1;
+
+const initialBattle: BattleState = {
+  knowledgeId: null,
+  phase: "idle",
+  questions: [],
+  currentIndex: 0,
+  lastResult: null,
+  correctCount: 0,
+  answeredCount: 0,
+  error: null,
+};
 
 const initialState = {
   nodes: [] as StudentMapNode[],
@@ -58,6 +100,7 @@ const initialState = {
   exploreError: null as string | null,
   status: "idle" as MapLoadStatus,
   error: null as string | null,
+  battle: { ...initialBattle },
 };
 
 async function fetchJson(url: string, init?: RequestInit): Promise<unknown> {
@@ -173,6 +216,109 @@ export function createMapStore() {
 
     clearExploreError() {
       if (get().exploreError !== null) set({ exploreError: null });
+    },
+
+    /**
+     * 开始战斗：拉取该知识点的题目（按相关度降序）。
+     * 与 exploreNode 不同，这里没有乐观更新——题目内容必须等服务端下发，
+     * 「无题可战」也是一种合法结果（空数组由 UI 展示）。
+     */
+    async startBattle(knowledgeId) {
+      if (get().battle.phase === "loading") return false;
+      set({ battle: { ...initialBattle, knowledgeId, phase: "loading" } });
+      try {
+        const payload = await fetchJson(`/api/students/${get().studentId}/knowledge/${knowledgeId}/questions`);
+        const result = knowledgeQuestionsResultSchema.parse(payload);
+        set({
+          battle: {
+            ...initialBattle,
+            knowledgeId,
+            questions: result.questions,
+            phase: result.questions.length > 0 ? "answering" : "error",
+            error: result.questions.length > 0 ? null : "这个知识点还没有可挑战的习题",
+          },
+        });
+        return result.questions.length > 0;
+      } catch (error) {
+        set({
+          battle: {
+            ...initialBattle,
+            knowledgeId,
+            phase: "error",
+            error: error instanceof Error ? error.message : "拉取习题失败",
+          },
+        });
+        return false;
+      }
+    },
+
+    /**
+     * 提交答案：判分在服务端，响应带正误+解析+建设度。
+     * 答对时同步更新地图节点的 buildLevel/state——这是「战斗推进建设」
+     * 在客户端的唯一状态写入点（视觉升级由 Phaser 订阅 store 自然重绘）。
+     * 答题不是幂等动作，不做乐观更新：反馈必须等真源。
+     */
+    async submitBattleAnswer(answer) {
+      const { battle } = get();
+      if (battle.phase !== "answering") return null;
+      const question = battle.questions[battle.currentIndex];
+      if (!question || battle.knowledgeId === null) return null;
+
+      try {
+        const payload = await fetchJson(`/api/students/${get().studentId}/answer`, {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            questionId: question.questionId,
+            answer,
+            knowledgeId: battle.knowledgeId,
+          }),
+        });
+        const result = answerResultSchema.parse(payload);
+
+        // 建设度回写地图节点：答对时 buildLevel/state 以服务端真源为准。
+        if (result.correct) {
+          set({
+            nodes: get().nodes.map((node) =>
+              node.id === result.knowledgeId
+                ? { ...node, buildLevel: result.buildLevel, state: result.state }
+                : node,
+            ),
+          });
+        }
+
+        set({
+          battle: {
+            ...get().battle,
+            phase: "feedback",
+            lastResult: result,
+            correctCount: get().battle.correctCount + (result.correct ? 1 : 0),
+            answeredCount: get().battle.answeredCount + 1,
+          },
+        });
+        return result;
+      } catch (error) {
+        set({
+          battle: {
+            ...get().battle,
+            phase: "error",
+            error: error instanceof Error ? error.message : "提交答案失败",
+          },
+        });
+        return null;
+      }
+    },
+
+    /** 下一题：到末尾则循环回第一题（练熟为止，是否「通关即止」待确认）。 */
+    nextBattleQuestion() {
+      const { battle } = get();
+      if (battle.phase !== "feedback") return;
+      const nextIndex = (battle.currentIndex + 1) % Math.max(1, battle.questions.length);
+      set({ battle: { ...battle, phase: "answering", currentIndex: nextIndex, lastResult: null } });
+    },
+
+    closeBattle() {
+      if (get().battle.phase !== "idle") set({ battle: { ...initialBattle } });
     },
 
     reset() {

@@ -38,6 +38,20 @@ export interface GameEventMap {
     knowledgePointId: number;
     reason: string;
   };
+  /**
+   * 战斗胜利：答对习题、建设度上升（UI 层在服务端确认后发布）。
+   * 游戏层对目标节点播「建设」动画（升级光环/粒子）；buildLevel 用于表现分级。
+   */
+  "battle:correct": {
+    knowledgePointId: number;
+    buildLevel: number;
+  };
+  /**
+   * 战斗失利：答错习题（UI 层发布）。游戏层可播轻微抖动/暗闪反馈。
+   */
+  "battle:wrong": {
+    knowledgePointId: number;
+  };
 }
 
 export type GameEventName = keyof GameEventMap;

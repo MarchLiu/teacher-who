@@ -94,6 +94,20 @@ export interface StudentExplorationTable {
   updated_at: Generated<Date>;
 }
 
+/**
+ * 作答记录（append-only 事实表，里程碑 4）。
+ * 错题本由本表派生查询，不建物化表——理由见 0003_student_answer.sql 头部注释。
+ */
+export interface StudentAnswerTable {
+  id: Generated<number>;
+  student_id: number;
+  question_id: number;
+  knowledge_id: number;
+  correct: boolean;
+  answer_text: Generated<string>;
+  answered_at: Generated<Date>;
+}
+
 /** Kysely 的数据库句柄类型：`Kysely<Database>` 之后所有 query builder 都有类型检查。 */
 export interface Database {
   graph: GraphTable;
@@ -104,4 +118,5 @@ export interface Database {
   question_knowledge_relevance: QuestionKnowledgeRelevanceTable;
   student: StudentTable;
   student_exploration: StudentExplorationTable;
+  student_answer: StudentAnswerTable;
 }

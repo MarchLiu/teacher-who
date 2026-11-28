@@ -1,0 +1,505 @@
+{
+  "schemaVersion": 1,
+  "note": "高考数学起始区域习题种子（里程碑 4）。覆盖：已探索 3 个起点 + 可探索 4 个 + 邻接层 9 个，共 16 个知识点 40 题。每题已人工核对答案与解析。题型：choice=单选（answer 为选项字母），fill=填空（answer 为参考答案文本）。难度 1-5。",
+  "questions": [
+    {
+      "key": "q-complex-arith-1",
+      "knowledge": [{ "key": "complex-arithmetic", "weight": 1.0 }],
+      "content": {
+        "type": "choice",
+        "stem": "已知复数 z = (1+i)(2-i)，则 z 在复平面内对应的点位于（  ）",
+        "options": { "A": "第一象限", "B": "第二象限", "C": "第三象限", "D": "第四象限" },
+        "answer": "A",
+        "analysis": "(1+i)(2-i) = 2 - i + 2i - i² = 2 + i + 1 = 3 + i，实部 3>0，虚部 1>0，故对应点 (3, 1) 在第一象限。",
+        "difficulty": 1
+      }
+    },
+    {
+      "key": "q-complex-arith-2",
+      "knowledge": [{ "key": "complex-arithmetic", "weight": 1.0 }],
+      "content": {
+        "type": "choice",
+        "stem": "复数 z = 2/(1+i)，则 |z| =（  ）",
+        "options": { "A": "1", "B": "√2", "C": "2", "D": "2√2" },
+        "answer": "B",
+        "analysis": "z = 2/(1+i) = 2(1-i)/((1+i)(1-i)) = 2(1-i)/2 = 1 - i，|z| = √(1²+(-1)²) = √2。也可直接用模的性质：|z| = |2|/|1+i| = 2/√2 = √2。",
+        "difficulty": 1
+      }
+    },
+    {
+      "key": "q-complex-arith-3",
+      "knowledge": [{ "key": "complex-arithmetic", "weight": 1.0 }],
+      "content": {
+        "type": "fill",
+        "stem": "计算：i²⁰²⁵ = ______",
+        "answer": "i",
+        "analysis": "i 的幂以 4 为周期循环：i¹=i，i²=-1，i³=-i，i⁴=1。2025 = 4×506 + 1，故 i²⁰²⁵ = i¹ = i。",
+        "difficulty": 1
+      }
+    },
+
+    {
+      "key": "q-func-domain-1",
+      "knowledge": [{ "key": "func-domain-range", "weight": 1.0 }],
+      "content": {
+        "type": "choice",
+        "stem": "函数 f(x) = √(2x-1) + 1/(x-2) 的定义域为（  ）",
+        "options": { "A": "[1/2, 2)∪(2, +∞)", "B": "(1/2, +∞)", "C": "[1/2, +∞)", "D": "(1/2, 2)∪(2, +∞)" },
+        "answer": "A",
+        "analysis": "需同时满足：①被开方数非负 2x-1 ≥ 0，即 x ≥ 1/2（含端点，因 x=1/2 时 √(2x-1)=0 有意义）；②分母不为零 x ≠ 2。取交集得 [1/2, 2)∪(2, +∞)。",
+        "difficulty": 2
+      }
+    },
+    {
+      "key": "q-func-domain-2",
+      "knowledge": [{ "key": "func-domain-range", "weight": 1.0 }],
+      "content": {
+        "type": "choice",
+        "stem": "函数 y = lg(x²-3x+2) 的定义域为（  ）",
+        "options": { "A": "(1, 2)", "B": "(-∞, 1)∪(2, +∞)", "C": "(-∞, 1]∪[2, +∞)", "D": "R" },
+        "answer": "B",
+        "analysis": "真数必须为正：x²-3x+2 > 0，即 (x-1)(x-2) > 0，解得 x < 1 或 x > 2。注意真数要求严格大于 0，端点不可取。",
+        "difficulty": 2
+      }
+    },
+    {
+      "key": "q-func-domain-3",
+      "knowledge": [{ "key": "func-domain-range", "weight": 1.0 }],
+      "content": {
+        "type": "fill",
+        "stem": "函数 f(x) = x² - 2x + 3 在区间 [0, 3] 上的值域为 ______",
+        "answer": "[2, 6]",
+        "analysis": "f(x) = (x-1)² + 2，对称轴 x=1 ∈ [0,3]。最小值 f(1) = 2；端点比较：f(0) = 3，f(3) = 9 - 6 + 3 = 6，最大值 6。故值域为 [2, 6]。",
+        "difficulty": 2
+      }
+    },
+
+    {
+      "key": "q-trig-same-1",
+      "knowledge": [{ "key": "trig-same-angle", "weight": 1.0 }],
+      "content": {
+        "type": "choice",
+        "stem": "已知 tanα = 2，则 (sinα + cosα)/(sinα - cosα) =（  ）",
+        "options": { "A": "3", "B": "1/3", "C": "-3", "D": "2" },
+        "answer": "A",
+        "analysis": "分子分母同除以 cosα（cosα ≠ 0，否则 tanα 无意义）：原式 = (tanα + 1)/(tanα - 1) = (2+1)/(2-1) = 3。",
+        "difficulty": 2
+      }
+    },
+    {
+      "key": "q-trig-same-2",
+      "knowledge": [{ "key": "trig-same-angle", "weight": 1.0 }],
+      "content": {
+        "type": "fill",
+        "stem": "已知 sinα + cosα = 1/5，且 α ∈ (0, π)，则 tanα = ______",
+        "answer": "-4/3",
+        "analysis": "两边平方：1 + 2sinαcosα = 1/25，得 sinαcosα = -12/25 < 0，故 α 为第二象限角（sinα>0，cosα<0）。又 (sinα-cosα)² = 1 - 2sinαcosα = 49/25，因 sinα-cosα > 0，得 sinα-cosα = 7/5。联立解得 sinα = 4/5，cosα = -3/5，故 tanα = -4/3。",
+        "difficulty": 3
+      }
+    },
+    {
+      "key": "q-trig-same-3",
+      "knowledge": [{ "key": "trig-same-angle", "weight": 1.0 }],
+      "content": {
+        "type": "choice",
+        "stem": "若 sinα·cosα = 1/8，且 π/4 < α < π/2，则 cosα - sinα =（  ）",
+        "options": { "A": "√3/2", "B": "-√3/2", "C": "3/4", "D": "-3/4" },
+        "answer": "B",
+        "analysis": "(cosα-sinα)² = 1 - 2sinαcosα = 1 - 1/4 = 3/4。当 π/4 < α < π/2 时 cosα < sinα，故 cosα - sinα < 0，取负根：-√3/2。",
+        "difficulty": 3
+      }
+    },
+
+    {
+      "key": "q-set-ops-1",
+      "knowledge": [{ "key": "set-operations", "weight": 1.0 }],
+      "content": {
+        "type": "choice",
+        "stem": "设集合 M = {x | -1 < x < 2}，N = {x | 1 ≤ x ≤ 3}，则 M ∩ N =（  ）",
+        "options": { "A": "{x | 1 ≤ x < 2}", "B": "{x | 1 < x ≤ 2}", "C": "{x | -1 < x ≤ 3}", "D": "{x | 2 ≤ x ≤ 3}" },
+        "answer": "A",
+        "analysis": "交集取两个区间的公共部分：左端点取较大者 x ≥ 1（N 含 1），右端点取较小者 x < 2（M 不含 2），故 M ∩ N = {x | 1 ≤ x < 2}。画数轴验证最稳妥。",
+        "difficulty": 1
+      }
+    },
+    {
+      "key": "q-set-ops-2",
+      "knowledge": [{ "key": "set-operations", "weight": 1.0 }],
+      "content": {
+        "type": "choice",
+        "stem": "设全集 U = {1, 2, 3, 4, 5, 6}，M = {1, 3, 5}，N = {3, 4}，则 (∁ᵤM) ∩ N =（  ）",
+        "options": { "A": "{4}", "B": "{3}", "C": "{2, 4}", "D": "{1, 4}" },
+        "answer": "A",
+        "analysis": "∁ᵤM = U - M = {2, 4, 6}，再与 N = {3, 4} 求交：公共元素只有 4，故结果为 {4}。",
+        "difficulty": 1
+      }
+    },
+    {
+      "key": "q-set-ops-3",
+      "knowledge": [{ "key": "set-operations", "weight": 1.0 }],
+      "content": {
+        "type": "choice",
+        "stem": "设集合 M = {x | x² - 3x + 2 < 0}，N = {x | x ≥ 1}，则 M ∪ N =（  ）",
+        "options": { "A": "(1, +∞)", "B": "[1, +∞)", "C": "(1, 2)", "D": "[1, 2)" },
+        "answer": "B",
+        "analysis": "解不等式 x²-3x+2 < 0 即 (x-1)(x-2) < 0，得 M = (1, 2)。M ∪ N = (1,2) ∪ [1,+∞) = [1, +∞)：x=1 由 N 提供，x ≥ 2 的部分也由 N 覆盖。",
+        "difficulty": 2
+      }
+    },
+
+    {
+      "key": "q-trig-double-1",
+      "knowledge": [{ "key": "trig-double-angle", "weight": 1.0 }],
+      "content": {
+        "type": "choice",
+        "stem": "已知 sinα = 3/5，则 cos2α =（  ）",
+        "options": { "A": "7/25", "B": "-7/25", "C": "16/25", "D": "24/25" },
+        "answer": "A",
+        "analysis": "用二倍角公式 cos2α = 1 - 2sin²α = 1 - 2×(9/25) = 1 - 18/25 = 7/25。此公式不涉及象限判断，结果唯一确定。",
+        "difficulty": 1
+      }
+    },
+    {
+      "key": "q-trig-double-2",
+      "knowledge": [{ "key": "trig-double-angle", "weight": 1.0 }],
+      "content": {
+        "type": "fill",
+        "stem": "已知 tanα = 3，则 tan2α = ______",
+        "answer": "-3/4",
+        "analysis": "二倍角正切公式 tan2α = 2tanα/(1 - tan²α) = 2×3/(1 - 9) = 6/(-8) = -3/4。",
+        "difficulty": 2
+      }
+    },
+    {
+      "key": "q-trig-double-3",
+      "knowledge": [{ "key": "trig-double-angle", "weight": 1.0 }],
+      "content": {
+        "type": "choice",
+        "stem": "sin²(π/12) - cos²(π/12) 的值为（  ）",
+        "options": { "A": "√3/2", "B": "-√3/2", "C": "1/2", "D": "-1/2" },
+        "answer": "B",
+        "analysis": "注意结构：sin²θ - cos²θ = -(cos²θ - sin²θ) = -cos2θ。原式 = -cos(π/6) = -√3/2。",
+        "difficulty": 2
+      }
+    },
+
+    {
+      "key": "q-sine-rule-1",
+      "knowledge": [{ "key": "sine-rule", "weight": 1.0 }],
+      "content": {
+        "type": "choice",
+        "stem": "在 △ABC 中，A = 45°，B = 60°，a = 2，则 b =（  ）",
+        "options": { "A": "√6", "B": "√3", "C": "2√2", "D": "2√3" },
+        "answer": "A",
+        "analysis": "由正弦定理 a/sinA = b/sinB，得 b = a·sinB/sinA = 2×(√3/2)/(√2/2) = √3×√2 = √6。",
+        "difficulty": 2
+      }
+    },
+    {
+      "key": "q-sine-rule-2",
+      "knowledge": [{ "key": "sine-rule", "weight": 1.0 }],
+      "content": {
+        "type": "choice",
+        "stem": "在 △ABC 中，sinA : sinB : sinC = 3 : 4 : 5，则该三角形为（  ）",
+        "options": { "A": "直角三角形", "B": "锐角三角形", "C": "钝角三角形", "D": "等边三角形" },
+        "answer": "A",
+        "analysis": "由正弦定理 a/sinA = b/sinB = c/sinC = 2R，故 a : b : c = sinA : sinB : sinC = 3 : 4 : 5。因 3² + 4² = 5²，三边满足勾股关系，故为直角三角形。",
+        "difficulty": 2
+      }
+    },
+    {
+      "key": "q-sine-rule-3",
+      "knowledge": [{ "key": "sine-rule", "weight": 1.0 }],
+      "content": {
+        "type": "fill",
+        "stem": "在 △ABC 中，a = 2，b = 2√3，A = 30°，则 sinB = ______",
+        "answer": "√3/2",
+        "analysis": "由正弦定理 sinB = b·sinA/a = 2√3×(1/2)/2 = √3/2。本题只问 sinB 的值；若进一步求角 B，需注意 sinB = √3/2 对应 B = 60° 或 120°，且经检验两者都满足大边对大角，这是正弦定理解三角形的经典「两解」情形。",
+        "difficulty": 3
+      }
+    },
+
+    {
+      "key": "q-func-mono-1",
+      "knowledge": [{ "key": "func-monotonicity", "weight": 1.0 }],
+      "content": {
+        "type": "choice",
+        "stem": "下列函数中，在区间 (0, +∞) 上单调递增的是（  ）",
+        "options": { "A": "y = 1/x", "B": "y = x² - 2x", "C": "y = lg x", "D": "y = -x²" },
+        "answer": "C",
+        "analysis": "y = lg x（以 10 为底）在 (0, +∞) 上单调递增，正确。A 中 y = 1/x 在 (0, +∞) 单调递减；B 的对称轴为 x = 1，在 (0, 1) 上递减、(1, +∞) 上递增，不是整区间单调；D 在 (0, +∞) 单调递减。",
+        "difficulty": 1
+      }
+    },
+    {
+      "key": "q-func-mono-2",
+      "knowledge": [{ "key": "func-monotonicity", "weight": 1.0 }],
+      "content": {
+        "type": "choice",
+        "stem": "函数 f(x) = x² - 2ax + 1 在区间 [1, +∞) 上单调递增，则实数 a 的取值范围是（  ）",
+        "options": { "A": "a ≤ 1", "B": "a < 1", "C": "a ≥ 1", "D": "a ≤ 0" },
+        "answer": "A",
+        "analysis": "抛物线开口向上，对称轴 x = a。要在 [1, +∞) 上单调递增，区间必须落在对称轴右侧（含对称轴），即 a ≤ 1。注意端点 a = 1 时顶点恰在 x = 1，函数在 [1, +∞) 仍单调递增，故可取等号。",
+        "difficulty": 3
+      }
+    },
+    {
+      "key": "q-func-mono-3",
+      "knowledge": [{ "key": "func-monotonicity", "weight": 1.0 }],
+      "content": {
+        "type": "choice",
+        "stem": "已知 f(x) 是定义在 R 上的减函数，且 f(2x-1) < f(3)，则 x 的取值范围是（  ）",
+        "options": { "A": "x > 2", "B": "x < 2", "C": "x > -1", "D": "x < -1" },
+        "answer": "A",
+        "analysis": "减函数保持大小关系的反转：f(2x-1) < f(3) ⟺ 2x - 1 > 3（注意不等号方向翻转），解得 x > 2。",
+        "difficulty": 2
+      }
+    },
+
+    {
+      "key": "q-set-universe-1",
+      "knowledge": [{ "key": "set-universe-complement", "weight": 1.0 }],
+      "content": {
+        "type": "choice",
+        "stem": "设全集 U = R，集合 M = {x | x ≤ 1}，则 ∁ᵤM =（  ）",
+        "options": { "A": "{x | x > 1}", "B": "{x | x ≥ 1}", "C": "{x | x < 1}", "D": "{x | x ≤ 1}" },
+        "answer": "A",
+        "analysis": "补集是全集中不属于 M 的元素：∁ᵤM = {x | x > 1}。关键在端点：M 含 x = 1，故补集必不含 1，取严格大于。",
+        "difficulty": 1
+      }
+    },
+    {
+      "key": "q-set-universe-2",
+      "knowledge": [{ "key": "set-universe-complement", "weight": 1.0 }],
+      "content": {
+        "type": "choice",
+        "stem": "设全集 U = {x ∈ N | x < 7}，A = {1, 2, 3}，B = {2, 4, 5}，则 ∁ᵤ(A ∪ B) =（  ）",
+        "options": { "A": "{0, 6}", "B": "{6}", "C": "{0, 5, 6}", "D": "∅" },
+        "answer": "A",
+        "analysis": "U = {0, 1, 2, 3, 4, 5, 6}（注意 N 含 0），A ∪ B = {1, 2, 3, 4, 5}，故补集为 {0, 6}。本题两个易错点：自然数是否含 0，以及并集是否遗漏元素。",
+        "difficulty": 2
+      }
+    },
+
+    {
+      "key": "q-trig-sumdiff-1",
+      "knowledge": [{ "key": "trig-sum-diff", "weight": 1.0 }],
+      "content": {
+        "type": "choice",
+        "stem": "sin15° 的值为（  ）",
+        "options": { "A": "(√6 - √2)/4", "B": "(√6 + √2)/4", "C": "(√3 - 1)/2", "D": "1/4" },
+        "answer": "A",
+        "analysis": "15° = 45° - 30°，用差角公式：sin15° = sin45°cos30° - cos45°sin30° = (√2/2)(√3/2) - (√2/2)(1/2) = (√6 - √2)/4。",
+        "difficulty": 2
+      }
+    },
+    {
+      "key": "q-trig-sumdiff-2",
+      "knowledge": [{ "key": "trig-sum-diff", "weight": 1.0 }],
+      "content": {
+        "type": "fill",
+        "stem": "已知 tanα = 1/3，tanβ = 2，则 tan(α + β) = ______",
+        "answer": "7",
+        "analysis": "正切和角公式：tan(α+β) = (tanα + tanβ)/(1 - tanα·tanβ) = (1/3 + 2)/(1 - (1/3)×2) = (7/3)/(1/3) = 7。",
+        "difficulty": 2
+      }
+    },
+
+    {
+      "key": "q-trig-aux-1",
+      "knowledge": [{ "key": "trig-aux-angle", "weight": 1.0 }],
+      "content": {
+        "type": "choice",
+        "stem": "函数 f(x) = sin x + cos x 的最大值为（  ）",
+        "options": { "A": "√2", "B": "2", "C": "1", "D": "√2/2" },
+        "answer": "A",
+        "analysis": "辅助角公式合一变形：sin x + cos x = √2 sin(x + π/4)。正弦函数最大值为 1，故 f(x) 最大值为 √2。",
+        "difficulty": 1
+      }
+    },
+    {
+      "key": "q-trig-aux-2",
+      "knowledge": [{ "key": "trig-aux-angle", "weight": 1.0 }],
+      "content": {
+        "type": "choice",
+        "stem": "函数 y = sin x - √3 cos x 可以化为（  ）",
+        "options": { "A": "y = 2sin(x - π/3)", "B": "y = 2sin(x + π/3)", "C": "y = 2sin(x - π/6)", "D": "y = 2cos(x - π/3)" },
+        "answer": "A",
+        "analysis": "提出振幅 √(1² + (√3)²) = 2：y = 2[(1/2)sin x - (√3/2)cos x] = 2[sin x cos(π/3) - cos x sin(π/3)] = 2sin(x - π/3)。验证特殊值：x = π/3 时原式 = √3/2 - √3/2 = 0，A 中 2sin(0) = 0 吻合。",
+        "difficulty": 2
+      }
+    },
+
+    {
+      "key": "q-cosine-rule-1",
+      "knowledge": [{ "key": "cosine-rule", "weight": 1.0 }],
+      "content": {
+        "type": "choice",
+        "stem": "在 △ABC 中，a = 1，b = 2，C = 60°，则 c =（  ）",
+        "options": { "A": "√3", "B": "√5", "C": "3", "D": "√7" },
+        "answer": "A",
+        "analysis": "余弦定理：c² = a² + b² - 2ab·cosC = 1 + 4 - 2×1×2×(1/2) = 3，故 c = √3。",
+        "difficulty": 1
+      }
+    },
+    {
+      "key": "q-cosine-rule-2",
+      "knowledge": [{ "key": "cosine-rule", "weight": 1.0 }],
+      "content": {
+        "type": "fill",
+        "stem": "在 △ABC 中，a = 2，b = 3，c = 4，则 cosC = ______",
+        "answer": "-1/4",
+        "analysis": "余弦定理的角形式：cosC = (a² + b² - c²)/(2ab) = (4 + 9 - 16)/(2×2×3) = -3/12 = -1/4。cosC < 0 说明 C 为钝角，与「大边 c 对大角」一致。",
+        "difficulty": 2
+      }
+    },
+
+    {
+      "key": "q-triangle-area-1",
+      "knowledge": [{ "key": "triangle-area", "weight": 1.0 }],
+      "content": {
+        "type": "choice",
+        "stem": "在 △ABC 中，a = 3，b = 4，C = 60°，则 △ABC 的面积为（  ）",
+        "options": { "A": "3√3", "B": "6", "C": "6√3", "D": "3" },
+        "answer": "A",
+        "analysis": "面积公式 S = (1/2)ab·sinC = (1/2)×3×4×sin60° = 6×(√3/2) = 3√3。",
+        "difficulty": 1
+      }
+    },
+    {
+      "key": "q-triangle-area-2",
+      "knowledge": [{ "key": "triangle-area", "weight": 1.0 }],
+      "content": {
+        "type": "fill",
+        "stem": "在 △ABC 中，面积 S = 6，a = 4，b = 6，则 sinC = ______",
+        "answer": "1/2",
+        "analysis": "由 S = (1/2)ab·sinC 得 sinC = 2S/(ab) = 2×6/(4×6) = 12/24 = 1/2。注意：若题目进一步要求角 C，需结合其他条件判断 C = 30° 还是 150°。",
+        "difficulty": 2
+      }
+    },
+
+    {
+      "key": "q-ineq-quadratic-1",
+      "knowledge": [{ "key": "ineq-quadratic", "weight": 1.0 }],
+      "content": {
+        "type": "choice",
+        "stem": "不等式 x² - 5x + 6 < 0 的解集为（  ）",
+        "options": { "A": "(2, 3)", "B": "(-∞, 2)∪(3, +∞)", "C": "[2, 3]", "D": "(1, 6)" },
+        "answer": "A",
+        "analysis": "因式分解 (x-2)(x-3) < 0。抛物线开口向上，小于零的部分在两根之间：2 < x < 3。严格小于号取不到端点，故为开区间 (2, 3)。",
+        "difficulty": 1
+      }
+    },
+    {
+      "key": "q-ineq-quadratic-2",
+      "knowledge": [{ "key": "ineq-quadratic", "weight": 1.0 }],
+      "content": {
+        "type": "choice",
+        "stem": "不等式 -x² + 2x + 3 ≥ 0 的解集为（  ）",
+        "options": { "A": "[-1, 3]", "B": "(-∞, -1]∪[3, +∞)", "C": "[-3, 1]", "D": "(-1, 3)" },
+        "answer": "A",
+        "analysis": "两边乘 -1（不等号翻转）：x² - 2x - 3 ≤ 0，即 (x-3)(x+1) ≤ 0，解得 -1 ≤ x ≤ 3。也可直接按开口向下的抛物线在两根之间取非负理解。",
+        "difficulty": 2
+      }
+    },
+
+    {
+      "key": "q-ineq-proof-1",
+      "knowledge": [{ "key": "ineq-proof", "weight": 1.0 }],
+      "content": {
+        "type": "choice",
+        "stem": "设 a > b，则下列不等式一定成立的是（  ）",
+        "options": { "A": "a² > b²", "B": "a - b > 0", "C": "1/a < 1/b", "D": "ac > bc" },
+        "answer": "B",
+        "analysis": "a > b 移项即 a - b > 0，这是不等式的定义，恒成立。反例排除其余：A 取 a = 1, b = -2，则 a² = 1 < 4 = b²；C 取 a = 1, b = -1，则 1/a = 1 > -1 = 1/b；D 当 c ≤ 0 时不成立（c = 0 时为等式，c < 0 时不等号翻转）。",
+        "difficulty": 1
+      }
+    },
+    {
+      "key": "q-ineq-proof-2",
+      "knowledge": [{ "key": "ineq-proof", "weight": 1.0 }],
+      "content": {
+        "type": "choice",
+        "stem": "「a² + b² ≥ 2ab 对任意实数 a, b 恒成立」的证明中，最关键的一步是（  ）",
+        "options": { "A": "作差得 a² + b² - 2ab = (a - b)² ≥ 0", "B": "两边开平方", "C": "令 a = b 验证", "D": "两边同除以 ab" },
+        "answer": "A",
+        "analysis": "作差法是证明不等式的基本方法：a² + b² - 2ab = (a-b)²，而平方数恒非负，故 (a-b)² ≥ 0，当且仅当 a = b 时取等号。B 不能保证不等号方向；C 只是验证特例不构成证明；D 中 ab 可能为零或负数，不能随意除。",
+        "difficulty": 2
+      }
+    },
+
+    {
+      "key": "q-ineq-amgm-1",
+      "knowledge": [{ "key": "ineq-amgm", "weight": 1.0 }],
+      "content": {
+        "type": "choice",
+        "stem": "已知 x > 0，则 x + 1/x 的最小值为（  ）",
+        "options": { "A": "2", "B": "1", "C": "√2", "D": "4" },
+        "answer": "A",
+        "analysis": "由基本不等式（均值不等式）：x > 0 时 x + 1/x ≥ 2√(x·(1/x)) = 2，当且仅当 x = 1/x 即 x = 1 时取等号。故最小值为 2。",
+        "difficulty": 1
+      }
+    },
+    {
+      "key": "q-ineq-amgm-2",
+      "knowledge": [{ "key": "ineq-amgm", "weight": 1.0 }],
+      "content": {
+        "type": "choice",
+        "stem": "已知 x > 0, y > 0，且 x + y = 4，则 xy 的最大值为（  ）",
+        "options": { "A": "4", "B": "2", "C": "8", "D": "16" },
+        "answer": "A",
+        "analysis": "由基本不等式 xy ≤ ((x+y)/2)² = (4/2)² = 4，当且仅当 x = y = 2 时取等号。和定积最大：两正数和为定值时，相等处乘积最大。",
+        "difficulty": 2
+      }
+    },
+
+    {
+      "key": "q-func-extremum-1",
+      "knowledge": [{ "key": "func-extremum", "weight": 1.0 }],
+      "content": {
+        "type": "choice",
+        "stem": "函数 f(x) = x² - 4x + 5 的最小值为（  ）",
+        "options": { "A": "1", "B": "2", "C": "5", "D": "-1" },
+        "answer": "A",
+        "analysis": "配方：f(x) = (x-2)² + 1 ≥ 1，当 x = 2 时取等号，最小值为 1。",
+        "difficulty": 1
+      }
+    },
+    {
+      "key": "q-func-extremum-2",
+      "knowledge": [{ "key": "func-extremum", "weight": 1.0 }],
+      "content": {
+        "type": "fill",
+        "stem": "函数 f(x) = -x² + 2x + 3 在区间 [0, 3] 上的最大值为 ______",
+        "answer": "4",
+        "analysis": "配方 f(x) = -(x-1)² + 4，开口向下，顶点 x = 1 ∈ [0, 3] 处取最大值 f(1) = 4。（端点值：f(0) = 3，f(3) = 0，均小于 4。）",
+        "difficulty": 2
+      }
+    },
+
+    {
+      "key": "q-deriv-mono-1",
+      "knowledge": [{ "key": "deriv-monotonicity", "weight": 1.0 }],
+      "content": {
+        "type": "choice",
+        "stem": "函数 f(x) = x³ - 3x 的单调递减区间为（  ）",
+        "options": { "A": "(-1, 1)", "B": "(-∞, -1)", "C": "(1, +∞)", "D": "(-1, 0)" },
+        "answer": "A",
+        "analysis": "f'(x) = 3x² - 3 = 3(x-1)(x+1)。令 f'(x) < 0 得 -1 < x < 1，即单调递减区间为 (-1, 1)；在 (-∞, -1) 与 (1, +∞) 上 f'(x) > 0，函数递增。",
+        "difficulty": 2
+      }
+    },
+    {
+      "key": "q-deriv-mono-2",
+      "knowledge": [{ "key": "deriv-monotonicity", "weight": 1.0 }],
+      "content": {
+        "type": "choice",
+        "stem": "若函数 f(x) = x³ + ax + 1 在 R 上单调递增，则实数 a 的取值范围是（  ）",
+        "options": { "A": "a ≥ 0", "B": "a > 0", "C": "a ≤ 0", "D": "a ≥ 3" },
+        "answer": "A",
+        "analysis": "f'(x) = 3x² + a。要在 R 上单调递增，需 f'(x) ≥ 0 恒成立，即 a ≥ -3x² 对一切 x 成立，只需 a ≥ 0（因 -3x² 的最大值为 0）。a = 0 时 f'(x) = 3x² ≥ 0，仅在孤立点 x = 0 处为零，不影响严格单调递增，故可取等号。",
+        "difficulty": 3
+      }
+    }
+  ]
+}

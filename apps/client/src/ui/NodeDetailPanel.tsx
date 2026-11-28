@@ -37,6 +37,7 @@ export function NodeDetailPanel() {
   const clearSelection = useMapStore((state) => state.clearSelection);
   const exploreNode = useMapStore((state) => state.exploreNode);
   const clearExploreError = useMapStore((state) => state.clearExploreError);
+  const startBattle = useMapStore((state) => state.startBattle);
 
   if (selectedId === null) return null;
   const node = nodes.find((n) => n.id === selectedId);
@@ -45,6 +46,9 @@ export function NodeDetailPanel() {
   const isFog = node.state === "unexplored";
   const canExplore = node.state === "explorable";
   const isExploring = exploringId === selectedId;
+  // 战斗入口：已点亮族（explored/developing/mastered）的节点才能开战——
+  // 「习题基于已经点开的知识点构建」（spec）。
+  const canBattle = node.state === "explored" || node.state === "developing" || node.state === "mastered";
 
   // 关联边统计对迷雾节点隐藏——信息遮蔽也是战争迷雾体验的一部分。
   const relatedEdges = isFog
@@ -104,7 +108,8 @@ export function NodeDetailPanel() {
           <div>
             <dt>建设度</dt>
             <dd>
-              {node.buildLevel} 级<span className="detail-panel__tbc">（数值规则待确认）</span>
+              {"★".repeat(node.buildLevel) || "—"} {node.buildLevel}/5
+              <span className="detail-panel__tbc">（答对习题 +1，数值规则待确认）</span>
             </dd>
           </div>
           {node.exploredAt && (
@@ -121,8 +126,15 @@ export function NodeDetailPanel() {
           {isExploring ? "探索中…" : "🔦 探索这个知识点"}
         </button>
       )}
-      {node.state === "explored" && (
-        <p className="detail-panel__hint">已点亮的领地。后续里程碑：做习题推进「建设」，点亮更多。</p>
+      {canBattle && (
+        <>
+          <button type="button" className="primary-button battle-button" onClick={() => void startBattle(selectedId)}>
+            ⚔️ 开始战斗（做习题）
+          </button>
+          <p className="detail-panel__hint">
+            做习题相当于采集/战斗：答对推进建设度（答对 +1，上限 5 级，待确认），答错录入错题本。
+          </p>
+        </>
       )}
 
       {exploreError && (
