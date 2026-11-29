@@ -11,12 +11,18 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   plugins: [react()],
   server: {
-    host: "127.0.0.1",
+    // 绑定 0.0.0.0：让局域网设备（手机/平板）也能访问开发实例。
+    // /api 与 /ws 代理目标仍是本机回环上的后端，局域网暴露只发生在前端入口。
+    host: "0.0.0.0",
     port: 5173,
     proxy: {
       "/api": {
         target: "http://127.0.0.1:3000",
         changeOrigin: true,
+      },
+      "/ws": {
+        target: "ws://127.0.0.1:3000",
+        ws: true,
       },
     },
   },
