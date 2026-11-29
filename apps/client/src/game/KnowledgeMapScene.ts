@@ -159,6 +159,14 @@ export class KnowledgeMapScene extends Phaser.Scene {
       }),
     );
 
+    // 多触点关键一步：Phaser 默认只启用 1 个触控 pointer（mousePointer + pointer1），
+    // pointer2 是 undefined。不写这一行的话：
+    //   1. 双指捏合永远没有第二个触点可追踪 —— 触屏缩放整体缺失；
+    //   2. update() 里访问 pointer2.isDown 每帧抛 TypeError —— RAF 主循环在第一步就死掉，
+    //      整个 canvas 冻结成「能看不能动」，单指拖拽也因此看似完全没反应。
+    // addPointer(2) 一次性把触控槽位补齐（上限内安全；重复调用无副作用风险由启动一次的场景保证）。
+    this.input.addPointer(2);
+
     this.registerCameraInput();
 
     // 容器尺寸晚于地图数据就绪的场景（如侧边栏/折叠布局先渲染 0 宽容器）：
@@ -649,31 +657,41 @@ export class KnowledgeMapScene extends Phaser.Scene {
       this.isPanning = false;
     });
 
-    // PC 滚轮缩放；移动端双指缩放见 update() 中的 handlePinchZoom。
+    // PC 滚轮缩放（以光标为缩放锚点）；移动端双指缩放见 update() 中的 handlePinchZoom。
     this.input.on(
       "wheel",
       (
-        _pointer: Phaser.Input.Pointer,
+        pointer: Phaser.Input.Pointer,
         _gameObjects: unknown,
         _deltaX: number,
         deltaY: number,
       ) => {
         const zoomFactor = deltaY > 0 ? 0.9 : 1.1;
-        this.zoomCamera(camera.zoom * zoomFactor);
+        this.zoomCameraAt(camera.zoom * zoomFactor, pointer.x, pointer.y);
       },
     );
   }
 
-  /** 双指捏合缩放：连续输入放在 update 中处理，比事件回调更直观。 */
+  /**
+   * 双指捏合缩放：连续输入放在 update 中处理，比事件回调更直观。
+   * 以两指中点为缩放锚点——捏合时内容应「吸在两根手指中间」，而不是绕相机左上角缩放。
+   */
   private handlePinchZoom(): void {
     const pointer1 = this.input.pointer1;
     const pointer2 = this.input.pointer2;
+    // 防御：多触点未启用（addPointer 未执行/场景异常）时直接跳过，绝不抛错冻住主循环。
+    if (!pointer1 || !pointer2) {
+      this.lastPinchDistance = 0;
+      return;
+    }
 
     if (pointer1.isDown && pointer2.isDown) {
       const distance = Phaser.Math.Distance.Between(pointer1.x, pointer1.y, pointer2.x, pointer2.y);
-      if (this.lastPinchDistance > 0) {
+      if (this.lastPinchDistance > 0 && distance > 0) {
         const scale = distance / this.lastPinchDistance;
-        this.zoomCamera(this.cameras.main.zoom * scale);
+        const midX = (pointer1.x + pointer2.x) / 2;
+        const midY = (pointer1.y + pointer2.y) / 2;
+        this.zoomCameraAt(this.cameras.main.zoom * scale, midX, midY);
         this.dragDistance += Math.abs(distance - this.lastPinchDistance);
       }
       this.lastPinchDistance = distance;
@@ -683,8 +701,20 @@ export class KnowledgeMapScene extends Phaser.Scene {
     }
   }
 
-  private zoomCamera(nextZoom: number): void {
+  /**
+   * 以屏幕上某个点（捏合中点/鼠标光标）为锚点缩放：
+   * 缩放前后，该屏幕点对应的世界坐标保持不动。
+   * 实现是标准的「锚点世界坐标差值回补 scroll」手法，与相机内部矩阵无关。
+   */
+  private zoomCameraAt(nextZoom: number, screenX: number, screenY: number): void {
     const camera = this.cameras.main;
-    camera.zoom = Phaser.Math.Clamp(nextZoom, CAMERA_MIN_ZOOM, CAMERA_MAX_ZOOM);
+    const clamped = Phaser.Math.Clamp(nextZoom, CAMERA_MIN_ZOOM, CAMERA_MAX_ZOOM);
+    if (clamped === camera.zoom) return;
+
+    const before = camera.getWorldPoint(screenX, screenY);
+    camera.zoom = clamped;
+    const after = camera.getWorldPoint(screenX, screenY);
+    camera.scrollX += before.x - after.x;
+    camera.scrollY += before.y - after.y;
   }
 }
