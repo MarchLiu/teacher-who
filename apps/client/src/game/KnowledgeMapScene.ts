@@ -25,7 +25,10 @@ interface NodeVisual {
 }
 
 const NODE_RADIUS = 34;
-const CAMERA_MIN_ZOOM = 0.45;
+// 缩小下限依据真实地图尺度：模块分簇布局把簇心放在半径 1500 的环上，
+// 学生可见区域跨度常达 1500~3000 世界单位；0.45 的下限会让「适配全部可见节点」
+// 在手机上永远失败。0.2 足以在竖屏装下两片相邻模块簇，又不至于小成噪点。
+const CAMERA_MIN_ZOOM = 0.2;
 const CAMERA_MAX_ZOOM = 2.4;
 
 /** 状态配色：点亮用暖金（占领/领地），可探索用青蓝（机会），迷雾用深灰。 */
@@ -158,8 +161,20 @@ export class KnowledgeMapScene extends Phaser.Scene {
 
     this.registerCameraInput();
 
+    // 容器尺寸晚于地图数据就绪的场景（如侧边栏/折叠布局先渲染 0 宽容器）：
+    // 初次 fit 会因视口宽高为 0 而跳过，这里在尺寸真正就绪后补一次。
+    // 只在「尚未成功居中」时生效，绝不干扰学生后续的手动平移缩放。
+    this.scale.on(Phaser.Scale.Events.RESIZE, this.handleResizeForInitialFit, this);
+
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => this.cleanupSubscriptions());
     this.events.once(Phaser.Scenes.Events.DESTROY, () => this.cleanupSubscriptions());
+  }
+
+  /** 视口尺寸变化时的补救入口：仅当首轮 fit 未成功（尺寸未就绪）才重试。 */
+  private handleResizeForInitialFit(): void {
+    if (this.hasCenteredOnce) return;
+    const visuals = [...this.visualById.values()];
+    if (visuals.length > 0) this.fitCameraToNodes(visuals);
   }
 
   /** update 每帧调用。不要把昂贵工作放这里；捏合距离计算非常轻量。 */
@@ -172,6 +187,7 @@ export class KnowledgeMapScene extends Phaser.Scene {
     this.unsubscribeStore = undefined;
     for (const unsubscribe of this.unsubscribeBridge) unsubscribe();
     this.unsubscribeBridge = [];
+    this.scale.off(Phaser.Scale.Events.RESIZE, this.handleResizeForInitialFit, this);
   }
 
   /**
@@ -410,10 +426,60 @@ export class KnowledgeMapScene extends Phaser.Scene {
       this.labelObjects.push(label);
     }
 
-    if (!this.hasCenteredOnce && nodes.length > 0) {
-      this.cameras.main.centerOn(0, 0);
-      this.hasCenteredOnce = true;
+    if (!this.hasCenteredOnce && visuals.length > 0) {
+      this.fitCameraToNodes(visuals);
     }
+  }
+
+  /**
+   * 初始视野适配：把学生「看得见」的节点装进首屏。
+   *
+   * 为什么不能用 centerOn(0, 0)：
+   *   真实图谱的坐标由导入器按「模块分簇」写入，簇心分布在半径 1500 的环上，
+   *   世界原点 (0,0) 往往是一片没有任何节点的空地——学生登录后正对原点，
+   *   看到的就是全空白（本 bug 的根因）。
+   *
+   * 适配对象优先级（对应 spec 的个人地图语义）：
+   *   1. 学生可见节点：explorable + 点亮族（explored/developing/mastered）——
+   *      「已探索 + 可探索」是初始视野必须覆盖的区域；
+   *   2. 若一个可见节点都没有（极端空档），退化为全部节点；
+   *   3. 完全没有节点时不做任何事（空数据 fallback：保留默认视野，不崩溃）。
+   *
+   * 缩放只缩不放：zoom 取「恰好装下包围盒」的值并夹在 [MIN, MAX] 内；
+   * 单节点/极小包围盒用尺寸下限兜底，避免除零或过度放大糊脸。
+   * 容器尺寸未就绪（宽高为 0）时不判定为已居中——等 scale resize 或下一次重绘再试。
+   */
+  private fitCameraToNodes(visuals: NodeVisual[]): void {
+    const camera = this.cameras.main;
+    const viewportWidth = this.scale.width || camera.width;
+    const viewportHeight = this.scale.height || camera.height;
+    if (viewportWidth <= 0 || viewportHeight <= 0) return;
+
+    const visible = visuals.filter((visual) => visual.node.state !== "unexplored");
+    const targets = visible.length > 0 ? visible : visuals;
+    if (targets.length === 0) return;
+
+    let minX = Number.POSITIVE_INFINITY;
+    let minY = Number.POSITIVE_INFINITY;
+    let maxX = Number.NEGATIVE_INFINITY;
+    let maxY = Number.NEGATIVE_INFINITY;
+    for (const target of targets) {
+      minX = Math.min(minX, target.x);
+      minY = Math.min(minY, target.y);
+      maxX = Math.max(maxX, target.x);
+      maxY = Math.max(maxY, target.y);
+    }
+
+    // 边距：节点本身有半径 + 环 + 名称标签，外加呼吸感留白。
+    const padding = NODE_RADIUS * 4;
+    const boundsWidth = Math.max(maxX - minX, NODE_RADIUS * 4) + padding * 2;
+    const boundsHeight = Math.max(maxY - minY, NODE_RADIUS * 4) + padding * 2;
+
+    const zoomX = viewportWidth / boundsWidth;
+    const zoomY = viewportHeight / boundsHeight;
+    camera.zoom = Phaser.Math.Clamp(Math.min(zoomX, zoomY), CAMERA_MIN_ZOOM, CAMERA_MAX_ZOOM);
+    camera.centerOn((minX + maxX) / 2, (minY + maxY) / 2);
+    this.hasCenteredOnce = true;
   }
 
   /**
