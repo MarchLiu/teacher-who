@@ -180,3 +180,98 @@ describe("fitCameraToNodes（学生初始视野适配）", () => {
     expect(view.centerY).toBeCloseTo(-1500, 0);
   });
 });
+
+/**
+ * clampCameraToWorld 的数学契约（验收缺口：连续放大 16+ 档后内容飞出视野）。
+ * 与 runFit 同一套「真实原型 + 最小 fake」策略，直接驱动私有方法。
+ */
+describe("clampCameraToWorld（视野永不甩出世界）", () => {
+  const NODE_RADIUS = 34;
+
+  function runClamp(options: {
+    bounds: { minX: number; minY: number; maxX: number; maxY: number } | null;
+    zoom: number;
+    scrollX: number;
+    scrollY: number;
+    viewport: { width: number; height: number };
+  }): { centerX: number; centerY: number } {
+    const scene = Object.create(KnowledgeMapScene.prototype) as KnowledgeMapScene;
+    const camera = {
+      zoom: options.zoom,
+      scrollX: options.scrollX,
+      scrollY: options.scrollY,
+      width: options.viewport.width,
+      height: options.viewport.height,
+    };
+    Object.defineProperty(scene, "cameras", { value: { main: camera } });
+    (scene as unknown as { worldBounds: typeof options.bounds }).worldBounds = options.bounds;
+    (scene as unknown as { clampCameraToWorld(): void }).clampCameraToWorld();
+    // 与 Camera.preRender 一致：视野中心世界坐标 = scroll + 视口/2（不带 zoom）。
+    return {
+      centerX: camera.scrollX + camera.width / 2,
+      centerY: camera.scrollY + camera.height / 2,
+    };
+  }
+
+  // 与 renderGraph 相同的余量构造一个 1000×1000 内容包围盒。
+  const bounds = { minX: -500 - NODE_RADIUS * 4, minY: -500 - NODE_RADIUS * 4, maxX: 500 + NODE_RADIUS * 4, maxY: 500 + NODE_RADIUS * 4 };
+
+  it("高倍放大漂移到远方空地：中心被钳回包围盒附近，内容仍在屏上", () => {
+    // 视口 800×600、zoom 4.8（dpr2 设备最大档）：半视野仅 83×62 世界单位。
+    const result = runClamp({
+      bounds,
+      zoom: 4.8,
+      scrollX: 50000, // 模拟锚点漂移后的离谱 scroll
+      scrollY: -50000,
+      viewport: { width: 800, height: 600 },
+    });
+    // 钳制后视野中心不得超出「包围盒 + overlap - 半视野」区间。
+    expect(result.centerX).toBeLessThanOrEqual(bounds.maxX);
+    expect(result.centerX).toBeGreaterThanOrEqual(bounds.minX);
+    expect(result.centerY).toBeLessThanOrEqual(bounds.maxY);
+    expect(result.centerY).toBeGreaterThanOrEqual(bounds.minY);
+  });
+
+  it("缩略全景漂移：视野仍与内容包围盒保持重叠（屏幕不是全空白）", () => {
+    const viewport = { width: 2560, height: 1600 };
+    const zoom = 0.4;
+    const result = runClamp({
+      bounds,
+      zoom,
+      scrollX: 9000,
+      scrollY: 9000,
+      viewport,
+    });
+    // 钳制后视野 [cx±halfW] 与包围盒必须有非空交集——即屏幕上始终有内容。
+    const halfW = viewport.width / (2 * zoom);
+    const halfH = viewport.height / (2 * zoom);
+    const overlapX = Math.min(result.centerX + halfW, bounds.maxX) - Math.max(result.centerX - halfW, bounds.minX);
+    const overlapY = Math.min(result.centerY + halfH, bounds.maxY) - Math.max(result.centerY - halfH, bounds.minY);
+    expect(overlapX).toBeGreaterThan(0);
+    expect(overlapY).toBeGreaterThan(0);
+  });
+
+  it("正常视野不被误伤：中心已在合法区间内时 scroll 不变", () => {
+    const viewport = { width: 800, height: 600 };
+    const zoom = 1;
+    // 选一个正中视野：中心恰好在 (0,0)（包围盒中心）。
+    // 视野中心世界坐标 = scroll + 视口/2（不带 zoom，见 preRender 语义）。
+    const scrollX = 0 - viewport.width / 2;
+    const scrollY = 0 - viewport.height / 2;
+    const result = runClamp({ bounds, zoom, scrollX, scrollY, viewport });
+    expect(result.centerX).toBeCloseTo(0, 5);
+    expect(result.centerY).toBeCloseTo(0, 5);
+  });
+
+  it("无世界数据（bounds=null）：不崩溃、不动相机", () => {
+    const result = runClamp({
+      bounds: null,
+      zoom: 2,
+      scrollX: 123,
+      scrollY: 456,
+      viewport: { width: 800, height: 600 },
+    });
+    expect(result.centerX).toBeCloseTo(123 + 800 / 2, 5);
+    expect(result.centerY).toBeCloseTo(456 + 600 / 2, 5);
+  });
+});

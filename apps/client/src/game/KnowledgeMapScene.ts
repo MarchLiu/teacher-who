@@ -25,11 +25,42 @@ interface NodeVisual {
 }
 
 const NODE_RADIUS = 34;
+/**
+ * 标签有效屏幕字号下限（css px）：缩略全景时世界字号 × zoom 折算到屏幕
+ * 只剩几像素，完全不可读。按相机 zoom 反向补偿 label 的 scale，
+ * 使有效 css 字号不低于该值——地图类应用的标准做法。
+ */
+const LABEL_BASE_FONT_PX = 20;
+const LABEL_MIN_SCREEN_CSS_PX = 13;
+/** 补偿上限：缩到最小视野时刚好需要 ~3.25 倍；留余量到 3.5，再大就成噪点墙。 */
+const LABEL_MAX_COMPENSATION = 3.5;
+/** 相机视野钳制：保证视野与世界内容包围盒至少保持这么多世界单位的重叠。 */
+const CAMERA_WORLD_OVERLAP = 120;
 // 缩小下限依据真实地图尺度：模块分簇布局把簇心放在半径 1500 的环上，
 // 学生可见区域跨度常达 1500~3000 世界单位；0.45 的下限会让「适配全部可见节点」
 // 在手机上永远失败。0.2 足以在竖屏装下两片相邻模块簇，又不至于小成噪点。
 const CAMERA_MIN_ZOOM = 0.2;
 const CAMERA_MAX_ZOOM = 2.4;
+
+/**
+ * HiDPI 世界单位约定（与 GameCanvas 的 DPR 配方配套）：
+ * backing store 按 devicePixelRatio 放大后，1 世界单位 = 1 设备像素，
+ * 相机 zoom=1 在视网膜屏上的视觉大小只有普通屏的一半。
+ * 缩放上下限因此必须乘 dpr，才能保持「css 像素视觉语义」跨设备一致。
+ * dpr 取值与 GameCanvas 同步封顶 2.5。
+ */
+function deviceScale(): number {
+  if (typeof window === "undefined") return 1;
+  return Math.min(window.devicePixelRatio || 1, 2.5);
+}
+
+function cameraMinZoom(): number {
+  return CAMERA_MIN_ZOOM * deviceScale();
+}
+
+function cameraMaxZoom(): number {
+  return CAMERA_MAX_ZOOM * deviceScale();
+}
 
 /** 状态配色：点亮用暖金（占领/领地），可探索用青蓝（机会），迷雾用深灰。 */
 const COLORS = {
@@ -116,6 +147,8 @@ export class KnowledgeMapScene extends Phaser.Scene {
   private hasCenteredOnce = false;
   /** 最近一次布局结果：动画事件需要按 id 找到节点坐标。 */
   private visualById = new Map<number, NodeVisual>();
+  /** 世界内容包围盒（含节点半径/标签余量）：相机钳制的边界依据，重绘时重算。 */
+  private worldBounds: { minX: number; minY: number; maxX: number; maxY: number } | null = null;
 
   constructor() {
     // key 用于 Phaser SceneManager 内部索引；一个场景类也可以注册多个实例。
@@ -185,9 +218,67 @@ export class KnowledgeMapScene extends Phaser.Scene {
     if (visuals.length > 0) this.fitCameraToNodes(visuals);
   }
 
-  /** update 每帧调用。不要把昂贵工作放这里；捏合距离计算非常轻量。 */
+  /** update 每帧调用。不要把昂贵工作放这里；以下三件都是 O(节点数) 的纯算术。 */
   override update(): void {
     this.handlePinchZoom();
+    this.clampCameraToWorld();
+    this.updateLabelCompensation();
+  }
+
+  /**
+   * 相机视野钳制：滚轮/捏合缩放以屏幕锚点为中心，连续放大时锚点稍偏
+   * 就会把内容逐步「甩」出视野（验收缺口：放大 16+ 档后全空白）。
+   * 这里每帧把视野中心钳回「与内容包围盒至少重叠 CAMERA_WORLD_OVERLAP」的范围：
+   *   - 视野比包围盒小（高倍放大）：中心不许跑出包围盒外 overlap - 半视野 的区间，
+   *     内容始终有一部分留在屏幕上；
+   *   - 视野比包围盒大（缩略全景）：区间反转，直接把包围盒居中——
+   *     此时整张地图本来就该完整可见，居中是最自然的结果。
+   * 平移（drag）同样经过这里，因此一举两得：地图也拖不出世界。
+   */
+  private clampCameraToWorld(): void {
+    const bounds = this.worldBounds;
+    if (!bounds) return;
+    const camera = this.cameras.main;
+    if (camera.zoom <= 0) return;
+
+    // 视野几何（与 Camera.preRender 源码一致）：
+    //   视野中心的世界坐标 = scroll + 视口/2（不带 zoom）；
+    //   视野半宽（世界单位）= 视口/(2·zoom)。
+    const halfW = camera.width / (2 * camera.zoom);
+    const halfH = camera.height / (2 * camera.zoom);
+    let centerX = camera.scrollX + camera.width / 2;
+    let centerY = camera.scrollY + camera.height / 2;
+
+    const overlapX = Math.min(CAMERA_WORLD_OVERLAP, halfW);
+    const overlapY = Math.min(CAMERA_WORLD_OVERLAP, halfH);
+    const loX = bounds.minX - halfW + overlapX;
+    const hiX = bounds.maxX + halfW - overlapX;
+    const loY = bounds.minY - halfH + overlapY;
+    const hiY = bounds.maxY + halfH - overlapY;
+
+    centerX = loX <= hiX ? Phaser.Math.Clamp(centerX, loX, hiX) : (bounds.minX + bounds.maxX) / 2;
+    centerY = loY <= hiY ? Phaser.Math.Clamp(centerY, loY, hiY) : (bounds.minY + bounds.maxY) / 2;
+
+    camera.scrollX = centerX - camera.width / 2;
+    camera.scrollY = centerY - camera.height / 2;
+  }
+
+  /**
+   * 标签有效字号补偿：缩略时按 1/zoom 反向放大标签，使有效 css 字号
+   * 不低于 LABEL_MIN_SCREEN_CSS_PX；高倍放大时补偿值 <1 被钳到 1（自然尺寸），
+   * 不会出现「标签比节点大几百倍」的反向问题。
+   * 换算链：css 字号 = 世界字号 × scale × zoom / dpr（zoom 已按 dpr 校正，
+   * 见 cameraMinZoom/cameraMaxZoom），解出 scale = 目标 × dpr / (字号 × zoom)。
+   */
+  private updateLabelCompensation(): void {
+    if (this.labelObjects.length === 0) return;
+    const zoom = this.cameras.main.zoom;
+    if (zoom <= 0) return;
+    const needed = (LABEL_MIN_SCREEN_CSS_PX * deviceScale()) / (LABEL_BASE_FONT_PX * zoom);
+    const scale = Phaser.Math.Clamp(needed, 1, LABEL_MAX_COMPENSATION);
+    for (const label of this.labelObjects) {
+      if (Math.abs(label.scale - scale) > 0.005) label.setScale(scale);
+    }
   }
 
   private cleanupSubscriptions(): void {
@@ -287,6 +378,24 @@ export class KnowledgeMapScene extends Phaser.Scene {
     const visuals = this.layoutNodes(nodes);
     this.visualById = new Map(visuals.map((visual) => [visual.node.id, visual]));
     const byId = this.visualById;
+
+    // 世界内容包围盒：相机钳制的边界。余量覆盖节点半径 + 外环 + 下方标签。
+    if (visuals.length > 0) {
+      const margin = NODE_RADIUS * 4;
+      let minX = Number.POSITIVE_INFINITY;
+      let minY = Number.POSITIVE_INFINITY;
+      let maxX = Number.NEGATIVE_INFINITY;
+      let maxY = Number.NEGATIVE_INFINITY;
+      for (const visual of visuals) {
+        minX = Math.min(minX, visual.x);
+        minY = Math.min(minY, visual.y);
+        maxX = Math.max(maxX, visual.x);
+        maxY = Math.max(maxY, visual.y);
+      }
+      this.worldBounds = { minX: minX - margin, minY: minY - margin, maxX: maxX + margin, maxY: maxY + margin };
+    } else {
+      this.worldBounds = null;
+    }
     const state = useMapStore.getState();
     const moduleColors = buildModuleColorMap(nodes);
 
@@ -415,14 +524,25 @@ export class KnowledgeMapScene extends Phaser.Scene {
       // 点亮节点追加建设星级（★×buildLevel）——星标即建设度的可读表达。
       const stars = isLit(node.state) && node.buildLevel > 0 ? " " + "★".repeat(Math.min(5, node.buildLevel)) : "";
       const labelText = node.state === "unexplored" ? "？" : nodeDisplayName(node) + stars;
+      // 可读性三件套（「文字小、放大模糊」问题的正面修复）：
+      //   1. fontSize 16→20 世界单位：默认视野下的有效屏幕字号明显增大；
+      //   2. stroke 深色描边（halo）：浅色文字在深底/亮边上保持辨识度，
+      //      描边色与场景底色一致，视觉上像「文字背后把地图挖掉一圈」；
+      //   3. resolution 3：文字纹理按 3 倍分辨率栅格化（Phaser 4 会正确
+      //      按逻辑尺寸显示，不会变大）——相机放大时从纹理里取得到细节，
+      //      这是「放到最大也模糊」的直接修复（纹理重排成本只在换字时发生）。
       const label = this.add
-        .text(x, y + NODE_RADIUS + 18, labelText, {
-          color: node.state === "unexplored" ? "#44566f" : isLit(node.state) ? "#ffe9b8" : "#a5e8f5",
+        .text(x, y + NODE_RADIUS + 20, labelText, {
+          color: node.state === "unexplored" ? "#5a6f8f" : isLit(node.state) ? "#ffe9b8" : "#a5e8f5",
           fontFamily: "system-ui, -apple-system, BlinkMacSystemFont, 'PingFang SC', sans-serif",
-          fontSize: "16px",
+          fontSize: "20px",
+          fontStyle: "bold",
           align: "center",
+          stroke: "#0b1220",
+          strokeThickness: 4,
         })
         .setOrigin(0.5);
+      label.setResolution(3);
       label.setInteractive({ useHandCursor: node.state !== "unexplored" });
       label.on("pointerup", () => {
         if (this.dragDistance < 10) {
@@ -485,7 +605,7 @@ export class KnowledgeMapScene extends Phaser.Scene {
 
     const zoomX = viewportWidth / boundsWidth;
     const zoomY = viewportHeight / boundsHeight;
-    camera.zoom = Phaser.Math.Clamp(Math.min(zoomX, zoomY), CAMERA_MIN_ZOOM, CAMERA_MAX_ZOOM);
+    camera.zoom = Phaser.Math.Clamp(Math.min(zoomX, zoomY), cameraMinZoom(), cameraMaxZoom());
     camera.centerOn((minX + maxX) / 2, (minY + maxY) / 2);
     this.hasCenteredOnce = true;
   }
@@ -704,17 +824,27 @@ export class KnowledgeMapScene extends Phaser.Scene {
   /**
    * 以屏幕上某个点（捏合中点/鼠标光标）为锚点缩放：
    * 缩放前后，该屏幕点对应的世界坐标保持不动。
-   * 实现是标准的「锚点世界坐标差值回补 scroll」手法，与相机内部矩阵无关。
+   *
+   * 为什么不用 camera.getWorldPoint 的前后差值（教科书写法）：
+   *   Phaser 4 的 getWorldPoint 读 matrixCombined——该矩阵只在每帧 preRender
+   *   重建。同一同步代码里「改 zoom → 再读」拿到的仍是旧矩阵，before/after
+   *   恒等、补偿恒为 0——锚点语义静默失效，连续放大时内容随指数漂移甩出视野
+   *   （headless 取证：30 步滚轮 zoom 0.48→4.8 而 scroll 一字未动）。
+   *
+   * 解析补偿：无旋转时 Phaser 相机变换（preRender 源码）为
+   *   world = scroll + origin + (screen − origin) / zoom，origin = 视口宽高/2。
+   * 同一屏幕点缩放前后世界坐标相等 ⇒ Δscroll = (screen − origin) × (1/z0 − 1/z1)。
    */
   private zoomCameraAt(nextZoom: number, screenX: number, screenY: number): void {
     const camera = this.cameras.main;
-    const clamped = Phaser.Math.Clamp(nextZoom, CAMERA_MIN_ZOOM, CAMERA_MAX_ZOOM);
-    if (clamped === camera.zoom) return;
+    const zoomBefore = camera.zoom;
+    const clamped = Phaser.Math.Clamp(nextZoom, cameraMinZoom(), cameraMaxZoom());
+    if (clamped === zoomBefore) return;
 
-    const before = camera.getWorldPoint(screenX, screenY);
+    const originX = camera.width * camera.originX;
+    const originY = camera.height * camera.originY;
     camera.zoom = clamped;
-    const after = camera.getWorldPoint(screenX, screenY);
-    camera.scrollX += before.x - after.x;
-    camera.scrollY += before.y - after.y;
+    camera.scrollX += (screenX - originX) * (1 / zoomBefore - 1 / clamped);
+    camera.scrollY += (screenY - originY) * (1 / zoomBefore - 1 / clamped);
   }
 }
