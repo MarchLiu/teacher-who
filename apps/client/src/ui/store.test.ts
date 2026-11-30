@@ -269,6 +269,8 @@ function makeAnswerResult(overrides?: Partial<{
     knowledgeId: overrides?.knowledgeId ?? 1,
     buildLevel: overrides?.buildLevel ?? 1,
     buildLevelCap: 5,
+    buildLevelGain: overrides?.correct ?? true ? 1 : 0,
+    scoring: overrides?.correct ?? true ? { relevanceEffective: 1, decayFactor: 1, correctCount: 1 } : null,
     state: overrides?.state ?? "developing",
     recordedToWrongBook: !(overrides?.correct ?? true),
   };
@@ -438,7 +440,7 @@ describe("战斗流程（里程碑 4）", () => {
 //   - openWrongBook/openWrongBookForKnowledge 的过滤器语义；
 //   - startReview 单题重练会话（mode=review、content 剥离答案解析）；
 //   - review 答对走 /wrong-questions/review 端点、本地销账回写 + 统计折叠；
-//   - review 答对不回写建设度（与常规战斗的关键差异）；
+//   - review 答对按计分规则 v1 同规则推进建设度（以服务端真源回写）；
 //   - closeBattle 在常规战斗后刷新错题本、重练后不重复拉取。
 // ────────────────────────────────────────────────────────────────
 
@@ -468,6 +470,156 @@ function makeWrongEntry(overrides?: Partial<WrongQuestionEntry>): WrongQuestionE
 function makeWrongBookPayload(entries: WrongQuestionEntry[]) {
   return { studentId: DEMO_STUDENT_ID, entries, stats: foldWrongEntries(entries) };
 }
+
+// ────────────────────────────────────────────────────────────────
+// B 方案：战斗容错降级
+// 重点覆盖：
+//   - 业务拒绝（404/422）不进 error 态：标记 skipped + notice + 自动推进；
+//   - 网络错误/5xx 进 recoverable error：保留当前题与 pendingAnswer；
+//   - retryPendingAnswer 重发暂存答案；skipBattleQuestion 手动跳过；
+//   - 跳过的题不计入 answeredCount（没有作答事实）。
+// ────────────────────────────────────────────────────────────────
+
+describe("战斗容错降级（B 方案）", () => {
+  beforeEach(() => {
+    vi.stubGlobal("fetch", vi.fn());
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  async function startTwoQuestionBattle(store: ReturnType<typeof createMapStore>) {
+    const fetchMock = vi.mocked(fetch);
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ knowledgeId: 1, questions: [makeBattleQuestion(1), makeBattleQuestion(2)] }),
+    );
+    await store.getState().startBattle(1);
+  }
+
+  it("业务 404：不进 error 态，本题标记 skipped、提示已跳过并自动推进到下一题", async () => {
+    const store = createMapStore();
+    await startTwoQuestionBattle(store);
+
+    vi.mocked(fetch).mockResolvedValueOnce(
+      jsonResponse({ error: { code: "KNOWLEDGE_NOT_FOUND", message: "该习题与指定知识点无关联" } }, { status: 404, statusText: "Not Found" }),
+    );
+
+    const result = await store.getState().submitBattleAnswer("A");
+
+    expect(result).toBeNull();
+    const battle = store.getState().battle;
+    // 战斗不中断：仍是 answering，且已推进到第 2 题。
+    expect(battle.phase).toBe("answering");
+    expect(battle.currentIndex).toBe(1);
+    expect(battle.skippedQuestionIds).toEqual([1]);
+    expect(battle.notice).toContain("已跳过");
+    // 跳过的题没有作答事实：战绩统计不变。
+    expect(battle.answeredCount).toBe(0);
+  });
+
+  it("业务 422 同样按 skipped 处理（服务端拒绝 ≠ 网络问题）", async () => {
+    const store = createMapStore();
+    await startTwoQuestionBattle(store);
+
+    vi.mocked(fetch).mockResolvedValueOnce(
+      jsonResponse({ error: { code: "QUESTION_NOT_LINKED", message: "x" } }, { status: 422, statusText: "Unprocessable Entity" }),
+    );
+    await store.getState().submitBattleAnswer("A");
+
+    expect(store.getState().battle.phase).toBe("answering");
+    expect(store.getState().battle.skippedQuestionIds).toEqual([1]);
+  });
+
+  it("网络错误：进入 recoverable error，保留当前题与暂存答案，不推进", async () => {
+    const store = createMapStore();
+    await startTwoQuestionBattle(store);
+
+    vi.mocked(fetch).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await store.getState().submitBattleAnswer("A");
+
+    const battle = store.getState().battle;
+    expect(battle.phase).toBe("error");
+    expect(battle.errorKind).toBe("recoverable");
+    expect(battle.currentIndex).toBe(0); // 当前题保留
+    expect(battle.pendingAnswer).toBe("A");
+    expect(battle.skippedQuestionIds).toEqual([]);
+  });
+
+  it("5xx 同样按 recoverable 处理", async () => {
+    const store = createMapStore();
+    await startTwoQuestionBattle(store);
+
+    vi.mocked(fetch).mockResolvedValueOnce(
+      jsonResponse({ error: { message: "boom" } }, { status: 500, statusText: "Internal Server Error" }),
+    );
+    await store.getState().submitBattleAnswer("A");
+
+    expect(store.getState().battle.phase).toBe("error");
+    expect(store.getState().battle.errorKind).toBe("recoverable");
+  });
+
+  it("retryPendingAnswer：恢复 answering 并重发暂存答案（成功则进 feedback）", async () => {
+    const store = createMapStore();
+    await startTwoQuestionBattle(store);
+
+    vi.mocked(fetch).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await store.getState().submitBattleAnswer("A");
+    expect(store.getState().battle.phase).toBe("error");
+
+    vi.mocked(fetch).mockResolvedValueOnce(jsonResponse(makeAnswerResult({ correct: true })));
+    const result = await store.getState().retryPendingAnswer();
+
+    expect(result?.correct).toBe(true);
+    expect(store.getState().battle.phase).toBe("feedback");
+    expect(store.getState().battle.answeredCount).toBe(1);
+    // 重发的就是暂存的答案：请求体里 answer 必须是 "A"。
+    const retryCall = vi.mocked(fetch).mock.calls.at(-1)!;
+    expect(JSON.parse(retryCall[1]?.body as string)).toMatchObject({ answer: "A", questionId: 1 });
+  });
+
+  it("skipBattleQuestion：网络错误后手动跳过——标记 skipped 并推进，退出 error 态", async () => {
+    const store = createMapStore();
+    await startTwoQuestionBattle(store);
+
+    vi.mocked(fetch).mockRejectedValueOnce(new TypeError("Failed to fetch"));
+    await store.getState().submitBattleAnswer("A");
+
+    store.getState().skipBattleQuestion();
+
+    const battle = store.getState().battle;
+    expect(battle.phase).toBe("answering");
+    expect(battle.errorKind).toBeNull();
+    expect(battle.currentIndex).toBe(1);
+    expect(battle.skippedQuestionIds).toEqual([1]);
+    expect(battle.pendingAnswer).toBeNull();
+  });
+
+  it("重复跳过同一题不产生重复 skipped 记录", async () => {
+    const store = createMapStore();
+    await startTwoQuestionBattle(store);
+
+    // 两题都被业务拒绝：第 2 题跳过后循环回第 1 题，再拒绝一次——
+    // skipped 列表按 questionId 去重。
+    vi.mocked(fetch).mockImplementation(() =>
+      Promise.resolve(jsonResponse({ error: { code: "KNOWLEDGE_NOT_FOUND", message: "x" } }, { status: 404 })),
+    );
+    await store.getState().submitBattleAnswer("A"); // q1 skipped → q2
+    await store.getState().submitBattleAnswer("A"); // q2 skipped → q1（循环）
+    await store.getState().submitBattleAnswer("A"); // q1 再次拒绝
+
+    expect(store.getState().battle.skippedQuestionIds).toEqual([1, 2]);
+  });
+
+  it("fatal 拉题错误带 errorKind=fatal", async () => {
+    vi.mocked(fetch).mockRejectedValueOnce(new Error("network down"));
+    const store = createMapStore();
+    await store.getState().startBattle(1);
+
+    expect(store.getState().battle.phase).toBe("error");
+    expect(store.getState().battle.errorKind).toBe("fatal");
+  });
+});
 
 describe("错题本（里程碑 5）", () => {
   beforeEach(() => {
@@ -585,7 +737,7 @@ describe("错题本（里程碑 5）", () => {
     expect(store.getState().battle.phase).toBe("idle");
   });
 
-  it("review 答对：走 review 端点、本地销账回写、统计折叠同步、不回写建设度", async () => {
+  it("review 答对：走 review 端点、本地销账回写、统计折叠同步、按同规则回写建设度", async () => {
     const entry = makeWrongEntry();
     const fetchMock = vi.mocked(fetch);
     fetchMock.mockResolvedValueOnce(
@@ -595,7 +747,10 @@ describe("错题本（里程碑 5）", () => {
         analysis: "显然",
         knowledgeId: 1,
         resolved: true,
-        buildLevelAdvanced: false,
+        buildLevelAdvanced: true,
+        buildLevel: 2.5,
+        buildLevelGain: 0.5,
+        scoring: { relevanceEffective: 1, decayFactor: 0.5, correctCount: 2 },
       }),
     );
 
@@ -608,7 +763,7 @@ describe("错题本（里程碑 5）", () => {
         stats: foldWrongEntries([entry]),
       },
     });
-    // 节点原本的建设度：用来验证「重练不推进」。
+    // 节点原本的建设度：2，重练答对按计分规则 v1 推进到服务端真源 2.5。
     store.setState({
       nodes: [{ ...makeNode(1, "加法", "developing"), buildLevel: 2 }],
     });
@@ -627,8 +782,8 @@ describe("错题本（里程碑 5）", () => {
     expect(wrongBook.entries[0]!.unresolved).toBe(false);
     expect(wrongBook.stats?.unresolved).toBe(0);
     expect(wrongBook.stats?.resolved).toBe(1);
-    // 建设度不被污染：仍是 2（重练答对不加）。
-    expect(store.getState().nodes.find((n) => n.id === 1)!.buildLevel).toBe(2);
+    // 计分规则 v1：重练答对同规则推进，建设度以服务端真源 2.5 回写。
+    expect(store.getState().nodes.find((n) => n.id === 1)!.buildLevel).toBe(2.5);
     // feedback 正常进入（答题 UI 复用）。
     expect(store.getState().battle.phase).toBe("feedback");
   });
@@ -644,6 +799,9 @@ describe("错题本（里程碑 5）", () => {
         knowledgeId: 1,
         resolved: false,
         buildLevelAdvanced: false,
+        buildLevel: 0,
+        buildLevelGain: 0,
+        scoring: null,
       }),
     );
 
@@ -678,6 +836,8 @@ describe("错题本（里程碑 5）", () => {
           knowledgeId: 1,
           buildLevel: 0,
           buildLevelCap: 5,
+          buildLevelGain: 0,
+          scoring: null,
           state: "explored",
           recordedToWrongBook: true,
         }),

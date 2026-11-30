@@ -24,6 +24,8 @@ export function BattleOverlay() {
   const nodes = useMapStore((state) => state.nodes);
   const submitBattleAnswer = useMapStore((state) => state.submitBattleAnswer);
   const nextBattleQuestion = useMapStore((state) => state.nextBattleQuestion);
+  const retryPendingAnswer = useMapStore((state) => state.retryPendingAnswer);
+  const skipBattleQuestion = useMapStore((state) => state.skipBattleQuestion);
   const closeBattle = useMapStore((state) => state.closeBattle);
 
   const [fillInput, setFillInput] = useState("");
@@ -71,6 +73,7 @@ export function BattleOverlay() {
           </p>
           <p className="battle-overlay__score">
             第 {battle.currentIndex + 1} / {battle.questions.length} 题 · 战绩 {battle.correctCount}/{battle.answeredCount}
+            {battle.skippedQuestionIds.length > 0 && ` · 已跳过 ${battle.skippedQuestionIds.length} 题`}
           </p>
         </div>
         <button type="button" className="icon-button" onClick={closeBattle} aria-label={battle.mode === "review" ? "结束重练" : "结束战斗"}>
@@ -80,12 +83,44 @@ export function BattleOverlay() {
 
       {battle.phase === "loading" && <p className="battle-overlay__status">正在集结习题…</p>}
 
+      {/* 一次性提示（如「本题数据异常，已跳过」）：inline 展示，下一次作答/推进后清除。 */}
+      {battle.notice && battle.phase !== "error" && (
+        <p className="battle-overlay__notice" role="status">
+          {battle.notice}
+        </p>
+      )}
+
       {battle.phase === "error" && (
         <div className="battle-overlay__error" role="alert">
           <p>{battle.error ?? "战斗加载失败"}</p>
-          <button type="button" className="primary-button" onClick={closeBattle}>
-            返回地图
-          </button>
+          {battle.errorKind === "recoverable" ? (
+            // 网络错误/5xx：题目与进度都在，给学生完整的三选项——
+            // 重试（重发暂存答案）/ 跳过本题 / 结束战斗。
+            <div className="battle-feedback__actions">
+              <button type="button" className="primary-button" onClick={() => void retryPendingAnswer()}>
+                重试
+              </button>
+              <button type="button" className="primary-button" onClick={skipBattleQuestion}>
+                跳过本题
+              </button>
+              <button type="button" className="primary-button" onClick={closeBattle}>
+                结束战斗
+              </button>
+            </div>
+          ) : (
+            <div className="battle-feedback__actions">
+              {/* fatal 错误（拉题失败/无题/契约异常）：若战斗已有题（如中途异常），
+                  仍给出「继续战斗」的出路——不再只有返回地图一条路。 */}
+              {battle.questions.length > 0 && (
+                <button type="button" className="primary-button" onClick={skipBattleQuestion}>
+                  继续战斗（跳过本题）
+                </button>
+              )}
+              <button type="button" className="primary-button" onClick={closeBattle}>
+                返回地图
+              </button>
+            </div>
+          )}
         </div>
       )}
 
@@ -154,11 +189,17 @@ export function BattleOverlay() {
                     ? "🎉 重练成功——本题已销账！"
                     : "❌ 仍留在错题本——再看看解析，稍后重试"
                   : battle.lastResult.correct
-                    ? `✅ 战斗胜利！建设度 ${battle.lastResult.buildLevel}/${battle.lastResult.buildLevelCap}`
+                    ? battle.lastResult.buildLevelGain > 0
+                      ? `✅ 战斗胜利！建设度 +${battle.lastResult.buildLevelGain.toFixed(2)}（${battle.lastResult.buildLevel.toFixed(1)}/${battle.lastResult.buildLevelCap}）`
+                      : "✅ 回答正确！（本题收益已衰减为 0 或相关度不足，建设度不变）"
                     : "❌ 战斗失利——本题已录入错题本"}
               </p>
               {battle.mode === "review" && battle.lastResult.correct && (
-                <p className="battle-feedback__review-note">重练答对不增加建设度（规则待确认）</p>
+                <p className="battle-feedback__review-note">
+                  {battle.lastResult.buildLevelGain > 0
+                    ? `重练答对同样推进建设度 +${battle.lastResult.buildLevelGain.toFixed(2)}（受重复作答衰减约束）`
+                    : "重练答对（收益已衰减为 0 或相关度不足，建设度不变）"}
+                </p>
               )}
               <p className="battle-feedback__answer">参考答案：{battle.lastResult.correctAnswer}</p>
               <p className="battle-feedback__analysis">{battle.lastResult.analysis}</p>

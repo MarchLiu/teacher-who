@@ -15,6 +15,7 @@
  *   涉及积分/货币等不可见副作用的动作不应这样做。
  */
 import { create } from "zustand";
+import { apiFetch } from "../lib/api";
 import { useAuthStore } from "./auth-store";
 import {
   answerResultSchema,
@@ -24,6 +25,7 @@ import {
   studentMapSchema,
   wrongQuestionsResultSchema,
   type AnswerResult,
+  type BattleErrorKind,
   type BattleQuestion,
   type ExplorationState,
   type KnowledgeEdge,
@@ -61,6 +63,19 @@ export interface BattleState {
   correctCount: number;
   answeredCount: number;
   error: string | null;
+  /**
+   * 错误形态（B 方案容错降级，类型在 @teacher/shared 冻结）：
+   *   fatal       拉题失败/无题可战——只能结束战斗；
+   *   recoverable 提交途中网络错误/5xx——保留当前题，可重试/跳过/结束。
+   * 仅 phase=error 时有意义；业务拒绝（404/422）不进 error 态（见 notice/skipped）。
+   */
+  errorKind: BattleErrorKind | null;
+  /** 本场被跳过的题（业务拒绝自动跳过 + 学生手动跳过），用于战报与 UI 标记。 */
+  skippedQuestionIds: number[];
+  /** 一次性 inline 提示（如「本题数据异常，已跳过」），下一动作时清除。 */
+  notice: string | null;
+  /** 网络错误时暂存的待重试答案——「重试」按钮直接重发，不必让学生重新输入。 */
+  pendingAnswer: string | null;
 }
 
 /**
@@ -105,6 +120,10 @@ export interface StudentMapState {
   startBattle: (knowledgeId: number) => Promise<boolean>;
   submitBattleAnswer: (answer: string) => Promise<AnswerResult | null>;
   nextBattleQuestion: () => void;
+  /** 网络错误后的「重试」：重发暂存的 pendingAnswer（无暂存时仅恢复 answering 态）。 */
+  retryPendingAnswer: () => Promise<AnswerResult | null>;
+  /** 跳过当前题：标记 skipped 并推进——业务拒绝自动调用，学生也可手动触发。 */
+  skipBattleQuestion: () => void;
   closeBattle: () => void;
   loadWrongBook: () => Promise<void>;
   openWrongBook: () => void;
@@ -132,6 +151,10 @@ const initialBattle: BattleState = {
   correctCount: 0,
   answeredCount: 0,
   error: null,
+  errorKind: null,
+  skippedQuestionIds: [],
+  notice: null,
+  pendingAnswer: null,
 };
 
 const initialWrongBook: WrongBookState = {
@@ -334,6 +357,7 @@ export function createMapStore() {
             knowledgeId,
             questions: result.questions,
             phase: result.questions.length > 0 ? "answering" : "error",
+            errorKind: result.questions.length > 0 ? null : "fatal",
             error: result.questions.length > 0 ? null : "这个知识点还没有可挑战的习题",
           },
         });
@@ -344,6 +368,7 @@ export function createMapStore() {
             ...initialBattle,
             knowledgeId,
             phase: "error",
+            errorKind: "fatal",
             error: error instanceof Error ? error.message : "拉取习题失败",
           },
         });
@@ -366,24 +391,56 @@ export function createMapStore() {
       const isReview = battle.mode === "review";
       try {
         // 重练与常规战斗分流：端点不同、副作用不同（重练答对只销账不加建设度）。
-        const payload = await fetchJson(
+        // 传输入口用 apiFetch 而不是 fetchJson：错误分类（业务 4xx vs 网络/5xx）
+        // 是降级策略的依据，throw 风格会把状态码信息丢掉。
+        const response = await apiFetch(
           isReview
             ? `/api/students/${get().studentId}/wrong-questions/review`
             : `/api/students/${get().studentId}/answer`,
           {
             method: "POST",
-            headers: { "content-type": "application/json" },
-            body: JSON.stringify({
+            body: {
               questionId: question.questionId,
               answer,
               knowledgeId: battle.knowledgeId,
-            }),
+            },
           },
         );
 
+        if (!response.ok) {
+          // ── B 方案：按错误形态分流，不再一律推入 fatal error ──────────
+          // 业务拒绝（404/422，服务端明确说不）：不是网络问题，重试无意义。
+          // 不覆写战斗状态——标记本题 skipped、inline 提示、自动推进到下一题，
+          // 战斗流程不中断（原 bug：间接题 404 直接终结整场战斗）。
+          if (response.status >= 400 && response.status < 500 && response.status !== 401) {
+            get().skipBattleQuestion();
+            set({
+              battle: {
+                ...get().battle,
+                notice: "本题数据异常，已跳过",
+              },
+            });
+            return null;
+          }
+          // 网络错误/5xx/超时（status 0 = 网络连接失败）：保留当前题与答案，
+          // 进入可恢复错误态——学生可选择重试/跳过/结束（BattleOverlay 三选项）。
+          set({
+            battle: {
+              ...get().battle,
+              phase: "error",
+              errorKind: "recoverable",
+              error: response.message ?? "网络异常，提交未完成",
+              pendingAnswer: answer,
+            },
+          });
+          return null;
+        }
+
+        const payload = response.data;
+
         // 两个端点的响应字段是超集关系：review 多 resolved/buildLevelAdvanced，
-        // answer 多 buildLevel/state。统一收敛到 AnswerResult 形状驱动 feedback UI，
-        // 重练的建设度字段填当前节点值（不变——这正是「不加建设度」的语义）。
+        // answer 多 state。计分规则 v1 起重练与战斗同一套计分（响应带真实
+        // buildLevel/buildLevelGain/scoring）——统一收敛到 AnswerResult 形状驱动 feedback UI。
         let result: AnswerResult;
         if (isReview) {
           const review = reviewResultSchema.parse(payload);
@@ -393,11 +450,23 @@ export function createMapStore() {
             correctAnswer: review.correctAnswer,
             analysis: review.analysis,
             knowledgeId: review.knowledgeId,
-            buildLevel: node?.buildLevel ?? 0,
+            buildLevel: review.buildLevel,
             buildLevelCap: 5,
+            buildLevelGain: review.buildLevelGain,
+            scoring: review.scoring,
             state: node?.state ?? "unexplored",
             recordedToWrongBook: !review.correct,
           };
+          // 建设度回写地图节点：重练答对推进时用服务端真源（与战斗答对同规则）。
+          if (review.correct && review.buildLevelAdvanced) {
+            set({
+              nodes: get().nodes.map((n) =>
+                n.id === review.knowledgeId
+                  ? { ...n, buildLevel: review.buildLevel, state: n.state === "explored" ? "developing" : n.state }
+                  : n,
+              ),
+            });
+          }
           // 销账回写：答对时本知识点语境的该题条目立即标记已解决——
           // 统计同步折叠（与服务端 summarizeWrongQuestions 同规则，保持同源一致）。
           if (review.correct) {
@@ -435,14 +504,18 @@ export function createMapStore() {
             lastResult: result,
             correctCount: get().battle.correctCount + (result.correct ? 1 : 0),
             answeredCount: get().battle.answeredCount + 1,
+            notice: null,
           },
         });
         return result;
       } catch (error) {
+        // 到这里只剩 zod 契约校验失败等意外异常（网络错误已在上面分流）——
+        // 契约破坏不是学生能恢复的，按 fatal 处理。
         set({
           battle: {
             ...get().battle,
             phase: "error",
+            errorKind: "fatal",
             error: error instanceof Error ? error.message : "提交答案失败",
           },
         });
@@ -456,6 +529,49 @@ export function createMapStore() {
       if (battle.phase !== "feedback") return;
       const nextIndex = (battle.currentIndex + 1) % Math.max(1, battle.questions.length);
       set({ battle: { ...battle, phase: "answering", currentIndex: nextIndex, lastResult: null } });
+    },
+
+    /**
+     * 网络错误后的「重试」：恢复 answering 态并重发暂存的答案。
+     * 无暂存答案时只恢复答题态（学生手动重新作答），保证按钮永远有出路。
+     */
+    async retryPendingAnswer() {
+      const { battle } = get();
+      if (battle.phase !== "error" || battle.errorKind !== "recoverable") return null;
+      const pending = battle.pendingAnswer;
+      // 先恢复 answering——submitBattleAnswer 只在该态受理。
+      set({ battle: { ...get().battle, phase: "answering", error: null, errorKind: null, pendingAnswer: null } });
+      if (pending === null) return null;
+      return get().submitBattleAnswer(pending);
+    },
+
+    /**
+     * 跳过当前题：标记 skipped 并推进到下一题（循环逻辑与 nextBattleQuestion 一致）。
+     * 两个入口：业务拒绝时 submitBattleAnswer 自动调用；recoverable error
+     * 或 answering 态下学生手动点「跳过本题」。不计入 answeredCount——
+     * 跳过的题没有作答事实，战绩统计只反映真实作答。
+     */
+    skipBattleQuestion() {
+      const { battle } = get();
+      if (battle.phase !== "answering" && battle.phase !== "error") return;
+      const question = battle.questions[battle.currentIndex];
+      if (!question || battle.questions.length === 0) return;
+      const nextIndex = (battle.currentIndex + 1) % battle.questions.length;
+      const skipped = battle.skippedQuestionIds.includes(question.questionId)
+        ? battle.skippedQuestionIds
+        : [...battle.skippedQuestionIds, question.questionId];
+      set({
+        battle: {
+          ...battle,
+          phase: "answering",
+          currentIndex: nextIndex,
+          lastResult: null,
+          error: null,
+          errorKind: null,
+          pendingAnswer: null,
+          skippedQuestionIds: skipped,
+        },
+      });
     },
 
     closeBattle() {

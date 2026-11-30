@@ -282,6 +282,17 @@ button {
   text-align: center;
 }
 
+.battle-overlay__notice {
+  margin: 8px 0;
+  padding: 10px 14px;
+  border: 1px solid rgb(251 191 36 / 40%);
+  border-radius: 12px;
+  background: rgb(120 53 15 / 30%);
+  color: #fde68a;
+  font-size: 13px;
+  text-align: center;
+}
+
 .battle-overlay__error {
   margin: 24px 0;
   padding: 18px;

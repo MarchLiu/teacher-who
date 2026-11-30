@@ -116,8 +116,8 @@ export function NodeDetailPanel() {
           <div>
             <dt>建设度</dt>
             <dd>
-              {"★".repeat(node.buildLevel) || "—"} {node.buildLevel}/5
-              <span className="detail-panel__tbc">（答对习题 +1，数值规则待确认）</span>
+              {"★".repeat(Math.floor(node.buildLevel)) || "—"} {node.buildLevel.toFixed(1)}/5
+              <span className="detail-panel__tbc">（答对习题推进，收益按相关度缩放）</span>
             </dd>
           </div>
           {node.exploredAt && (
