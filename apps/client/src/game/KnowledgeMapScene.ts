@@ -34,6 +34,16 @@ const LABEL_BASE_FONT_PX = 20;
 const LABEL_MIN_SCREEN_CSS_PX = 13;
 /** 补偿上限：缩到最小视野时刚好需要 ~3.25 倍；留余量到 3.5，再大就成噪点墙。 */
 const LABEL_MAX_COMPENSATION = 3.5;
+/**
+ * 「点选 vs 拖地图」的位移判别阈值（css 像素语义）。
+ * dragDistance 累积的是游戏内屏幕坐标——HiDPI 配方下 1 单位 = 1 设备像素，
+ * 同样的手部抖动在视网膜屏上累积量 ×dpr。阈值若不按 dpr 放大，
+ * 有效点击容忍度就从 10 css px 缩到 10/dpr css px（dpr=2 时 5px、触屏 2.5 时 4px），
+ * 真实点击的轻微抖动大面积被误判为拖拽、pointerup 的选中逻辑被吞——
+ * 这正是「点节点没反应」的回归根因（headless 取证：同一段 3css px 抖动，
+ * dpr=1 累积 drag=5 通过，dpr=2 累积 drag=10 被吞）。
+ */
+const CLICK_DRAG_THRESHOLD_CSS_PX = 10;
 /** 相机视野钳制：保证视野与世界内容包围盒至少保持这么多世界单位的重叠。 */
 const CAMERA_WORLD_OVERLAP = 120;
 // 缩小下限依据真实地图尺度：模块分簇布局把簇心放在半径 1500 的环上，
@@ -50,12 +60,22 @@ const CAMERA_MAX_ZOOM = 2.4;
  * dpr 取值与 GameCanvas 同步封顶 2.5。
  */
 function deviceScale(): number {
-  if (typeof window === "undefined") return 1;
-  return Math.min(window.devicePixelRatio || 1, 2.5);
+  // 读 globalThis 而非 window：浏览器中两者等价，node 测试环境也能注入
+  // devicePixelRatio 验证 dpr 缩放契约（否则 node 下恒为 1，契约不可测）。
+  const dpr = (globalThis as { devicePixelRatio?: number }).devicePixelRatio;
+  return Math.min(typeof dpr === "number" && dpr > 0 ? dpr : 1, 2.5);
 }
 
 function cameraMinZoom(): number {
   return CAMERA_MIN_ZOOM * deviceScale();
+}
+
+/**
+ * 位移阈值的游戏单位值：CLICK_DRAG_THRESHOLD_CSS_PX 是 css 像素语义，
+ * 乘 dpr 换算成 dragDistance 实际累积的设备像素单位。
+ */
+export function clickDragThreshold(): number {
+  return CLICK_DRAG_THRESHOLD_CSS_PX * deviceScale();
 }
 
 function cameraMaxZoom(): number {
@@ -502,7 +522,7 @@ export class KnowledgeMapScene extends Phaser.Scene {
       });
       circle.on("pointerup", () => {
         // 拖拽平移时手指/鼠标也会经过节点；用位移阈值区分「点选」与「拖地图」。
-        if (this.dragDistance < 10) {
+        if (this.dragDistance < clickDragThreshold()) {
           gameBridge.emit("node:select", { knowledgePointId: node.id });
         }
       });
@@ -522,7 +542,7 @@ export class KnowledgeMapScene extends Phaser.Scene {
 
       // 名称：迷雾中的节点不显示名字（「未知区域」），其余显示。
       // 点亮节点追加建设星级（★×buildLevel）——星标即建设度的可读表达。
-      const stars = isLit(node.state) && node.buildLevel > 0 ? " " + "★".repeat(Math.min(5, node.buildLevel)) : "";
+      const stars = isLit(node.state) && node.buildLevel > 0 ? " " + "★".repeat(Math.min(5, Math.floor(node.buildLevel))) : "";
       const labelText = node.state === "unexplored" ? "？" : nodeDisplayName(node) + stars;
       // 可读性三件套（「文字小、放大模糊」问题的正面修复）：
       //   1. fontSize 16→20 世界单位：默认视野下的有效屏幕字号明显增大；
@@ -545,7 +565,7 @@ export class KnowledgeMapScene extends Phaser.Scene {
       label.setResolution(3);
       label.setInteractive({ useHandCursor: node.state !== "unexplored" });
       label.on("pointerup", () => {
-        if (this.dragDistance < 10) {
+        if (this.dragDistance < clickDragThreshold()) {
           gameBridge.emit("node:select", { knowledgePointId: node.id });
         }
       });

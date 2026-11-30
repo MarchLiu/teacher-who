@@ -31,7 +31,7 @@ vi.mock("phaser", () => {
   };
 });
 
-import { KnowledgeMapScene } from "./KnowledgeMapScene";
+import { KnowledgeMapScene, clickDragThreshold } from "./KnowledgeMapScene";
 
 interface FakeCamera {
   zoom: number;
@@ -273,5 +273,40 @@ describe("clampCameraToWorld（视野永不甩出世界）", () => {
     });
     expect(result.centerX).toBeCloseTo(123 + 800 / 2, 5);
     expect(result.centerY).toBeCloseTo(456 + 600 / 2, 5);
+  });
+});
+
+/**
+ * clickDragThreshold 的 HiDPI 契约（bug：视网膜屏点击节点无反应）。
+ *
+ * 根因：HiDPI 改造后游戏内屏幕坐标 1 单位 = 1 设备像素，dragDistance
+ * 的累积量在 dpr=2 屏上翻倍；而「点选 vs 拖拽」阈值沿用 css 像素时代的 10，
+ * 有效容忍度缩到 5 css px（触屏 dpr 2.5 时仅 4）——真实点击的轻微抖动
+ * 大面积被误判为拖拽，pointerup 选中逻辑被吞。
+ * 契约：阈值必须按 devicePixelRatio 同比放大，保持 css 像素语义不变。
+ */
+describe("clickDragThreshold（点选/拖拽判别的 HiDPI 契约）", () => {
+  it("dpr=1 环境（测试容器无 devicePixelRatio）：阈值保持 10 css px 基线", () => {
+    expect(clickDragThreshold()).toBe(10);
+  });
+
+  it("dpr=2 视网膜语义：阈值放大到 20 设备像素（= 10 css px 不变）", () => {
+    const original = (globalThis as { devicePixelRatio?: number }).devicePixelRatio;
+    Object.defineProperty(globalThis, "devicePixelRatio", { value: 2, configurable: true });
+    try {
+      expect(clickDragThreshold()).toBe(20);
+    } finally {
+      Object.defineProperty(globalThis, "devicePixelRatio", { value: original, configurable: true });
+    }
+  });
+
+  it("dpr 封顶 2.5：3x 屏阈值不超过 25 设备像素", () => {
+    const original = (globalThis as { devicePixelRatio?: number }).devicePixelRatio;
+    Object.defineProperty(globalThis, "devicePixelRatio", { value: 3, configurable: true });
+    try {
+      expect(clickDragThreshold()).toBe(25);
+    } finally {
+      Object.defineProperty(globalThis, "devicePixelRatio", { value: original, configurable: true });
+    }
   });
 });
