@@ -76,7 +76,7 @@ describe.skipIf(!TEST_DATABASE_URL)("PostgreSQL 集成测试", () => {
     }
     // 迁移登记数等于仓库中的迁移文件数（第二次运行幂等跳过，不会重复登记）。
     const migrations = await client.query("SELECT count(*)::int AS n FROM _migrations");
-    expect(migrations.rows[0]!.n).toBe(5); // 0001_init + 0002_students + 0003_student_answer + 0004_users + 0005_user_disabled
+    expect(migrations.rows[0]!.n).toBe(6); // 0001_init + 0002_students + 0003_student_answer + 0004_users + 0005_user_disabled + 0006_build_level_numeric
   });
 
   it("CHECK 约束拒绝 weight > 1 的边", async () => {
