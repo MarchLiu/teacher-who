@@ -9,3 +9,9 @@ coverage/
 .pnpm-store/
 # DSH 目标管理工具的运行状态，不属于项目代码
 .cybernetics/
+stuff/
+# 一次性数据加工/验证的临时工作区（考法挖掘脚本、浏览器验证产物等）
+.tmp-*/
+# 教研原始资料：大体量二进制语料与压缩包不入库（本地素材，不进 git 历史）
+documents/references/
+documents/*.7z
