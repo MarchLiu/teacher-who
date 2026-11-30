@@ -38,8 +38,21 @@ import type {
   WrongQuestionStats,
 } from "@teacher/shared";
 
-/** 建设度上限（待确认：数值规则未冻结，最小实现取 5 级）。 */
+/** 建设度上限（间接题计分规则 v1：cap 5 保持不变，0006 迁移已下沉为 CHECK 约束）。 */
 export const BUILD_LEVEL_CAP = 5;
+
+/**
+ * 间接题计分资格阈值（规则 v1，用户冻结，见 documents/scoring-rules-v1.md）：
+ * 物化表 relevance ≥ 本值 的间接题答对才推进建设度；
+ * 0 < relevance < 本值 的题仍可作答、记录事实、进错题本，但答对不得分。
+ */
+export const SCORING_RELEVANCE_THRESHOLD = 0.3;
+
+/** 重复作答衰减：第 n 次答对的收益系数（n≥4 起截断为 0——规则 v1 用户冻结）。 */
+export function decayFactorForCorrectCount(priorCorrectCount: number): number {
+  if (priorCorrectCount >= 3) return 0; // 第 4 次起（此前已答对 ≥3 次）不再得分
+  return Math.pow(0.5, priorCorrectCount); // 此前 0 次 → 1；1 次 → 0.5；2 次 → 0.25
+}
 
 /** 战斗失败的业务错误：路由层按 code 映射 HTTP 状态码。 */
 export class BattleError extends Error {
@@ -157,6 +170,49 @@ export async function listQuestionsForKnowledge(
 export const BATTLE_QUESTION_CAP = 10;
 
 /**
+ * 作答语境校验（A2 方案：提交端口径与出题端同构）。
+ *
+ * 为什么必须双通道：出题端 listQuestionsForKnowledge 的题源是
+ * 「question_knowledge 直接关联 ∪ question_knowledge_relevance 物化传播」，
+ * 战斗第 4 题起几乎都是间接传播题（直接关联题通常不足 10 道）。
+ * 若提交端只认直接关联，间接题提交必然 404——这是
+ * documents/battle-knowledge-mismatch-analysis.md 分析的系统性 bug。
+ *
+ * 口径与出题端完全同构：
+ *   - 直接关联命中 → 有效；
+ *   - 物化表中 (question, knowledge) 存在且 relevance > 0 → 有效
+ *     （物化表 CHECK 约束已限定 [0,1]，relevance = 0 视为不相关，与边权语义一致）；
+ *   - 重算窗口期兜底：新题导入后、物化重算完成前，直接通道依然命中——
+ *     与出题端「物化优先、直接兜底」的双通道结构一致。
+ *
+ * 在事务内执行（与调用方同一 trx），两次查询均为参数化 Kysely 表达式。
+ */
+async function isValidKnowledgeContext(
+  trx: Kysely<Database>,
+  questionId: number,
+  knowledgeId: number,
+): Promise<boolean> {
+  const direct = await trx
+    .selectFrom("question_knowledge")
+    .select("knowledge_id")
+    .where("question_id", "=", questionId)
+    .where("knowledge_id", "=", knowledgeId)
+    .executeTakeFirst();
+  if (direct) return true;
+
+  const materialized = await trx
+    .selectFrom("question_knowledge_relevance")
+    .select("knowledge_id")
+    .where("question_id", "=", questionId)
+    .where("knowledge_id", "=", knowledgeId)
+    // relevance 是 PG numeric（Kysely 类型为 string）——"0" 由 PG 隐式转 numeric 比较，
+    // 语义仍是 relevance > 0（0 视为不相关，与边权 w=0 无边的约定一致）。
+    .where("relevance", ">", "0")
+    .executeTakeFirst();
+  return materialized !== undefined;
+}
+
+/**
  * 判分 + 记录 + 推进建设度（写模型，事务内执行）。
  *
  * 事务四步：存在性校验 → 语境解析 → 插入作答事实 → 答对推进 build_level。
@@ -198,7 +254,9 @@ export async function submitAnswer(
 
     let knowledgeId: number;
     if (input.knowledgeId !== undefined) {
-      if (!links.some((link) => link.knowledge_id === input.knowledgeId)) {
+      // A2 口径放宽：直接关联 OR 物化表 relevance > 0 即有效语境
+      //（与出题端 listQuestionsForKnowledge 同构，见 isValidKnowledgeContext 注释）。
+      if (!(await isValidKnowledgeContext(trx, input.questionId, input.knowledgeId))) {
         throw new BattleError("KNOWLEDGE_NOT_FOUND", "该习题与指定知识点无关联");
       }
       knowledgeId = input.knowledgeId;
@@ -220,55 +278,172 @@ export async function submitAnswer(
       })
       .execute();
 
-    // ── 4. 答对推进建设度（原子自增 + 上限 + 状态晋级）──────────
-    //    upsert 语义：学生可能在未探索的节点上答题（边界情形，规则待确认——
-    //    最小实现是「照样记录与推进」，是否限制在已点亮节点留给用户决定）。
-    let buildLevel = 0;
-    let state: AnswerResult["state"] = "explored";
-    if (correct) {
-      const row = await trx
-        .insertInto("student_exploration")
-        .values({
-          student_id: studentId,
-          knowledge_id: knowledgeId,
-          state: "developing",
-          build_level: 1,
-        })
-        .onConflict((oc) =>
-          oc.columns(["student_id", "knowledge_id"]).doUpdateSet({
-            // LEAST 原子封顶：build_level + 1 与上限取小，并发双击也不会越顶。
-            build_level: sql`LEAST(student_exploration.build_level + 1, ${BUILD_LEVEL_CAP})`,
-            // 首次答对晋级 developing；已 developing/mastered 不回退。
-            state: sql`CASE WHEN student_exploration.state = 'explored' THEN 'developing' ELSE student_exploration.state END`,
-            updated_at: new Date(),
-          }),
-        )
-        .returning(["build_level", "state"])
-        .executeTakeFirstOrThrow();
-      buildLevel = row.build_level;
-      state = row.state;
-    } else {
-      const existing = await trx
-        .selectFrom("student_exploration")
-        .select(["build_level", "state"])
-        .where("student_id", "=", studentId)
-        .where("knowledge_id", "=", knowledgeId)
-        .executeTakeFirst();
-      buildLevel = existing?.build_level ?? 0;
-      state = existing?.state ?? "unexplored";
-    }
+    // ── 4. 答对推进建设度（计分规则 v1：资格阈值 × R_eff 缩放 × 重复衰减）──
+    const scored = correct
+      ? await applyBuildProgress(trx, studentId, input.questionId, knowledgeId)
+      : await readBuildProgress(trx, studentId, knowledgeId);
 
     return {
       correct,
       correctAnswer: content.answer,
       analysis: content.analysis,
       knowledgeId,
-      buildLevel,
+      buildLevel: scored.buildLevel,
       buildLevelCap: BUILD_LEVEL_CAP,
-      state,
+      buildLevelGain: scored.gain,
+      scoring: scored.scoring,
+      state: scored.state,
       recordedToWrongBook: !correct,
     };
   });
+}
+
+/**
+ * 计分规则 v1（用户冻结，详见 documents/scoring-rules-v1.md）——答对时推进建设度。
+ *
+ * 最终增量 = 基础增量(1) × R_eff × 衰减系数，三段判定：
+ *
+ *   1. 计分资格：question_knowledge 直接关联命中 → 有资格；
+ *      否则看物化表 relevance ≥ SCORING_RELEVANCE_THRESHOLD(0.3)。
+ *      低相关间接题（0 < R < 0.3）答对不得分（但作答事实已照写、错题本照进）。
+ *      完全无关的 knowledgeId 在更上游 isValidKnowledgeContext 已被 404 拒绝，到不了这里。
+ *
+ *   2. R_eff（有效相关度）：直接关联取 question_knowledge.weight，
+ *      纯间接题取物化表 relevance，两者都有时取较大者——
+ *      weight 列语义即「教研认可这题训练此点的程度」（spec:65），
+ *      与远期方案 3（教师/AI 显式预设分值）同构兼容。
+ *
+ *   3. 重复作答衰减（粒度 (student, question, knowledge)，只计答对次数）：
+ *      从 student_answer 派生查询该组合此前 correct 的次数 n0，
+ *      本次是第 n0+1 次答对，系数 = 0.5^n0，n0 ≥ 3（第 4 次起）截断为 0。
+ *      并发/同事务边缘：计数在本事务内、插入作答事实之后查询——
+ *      由于插入的是当前这一行 correct=true，须排除自身（id <> 当前行不行，
+ *      因为同行同键；正确做法是查询在 INSERT 之前已发生的历史，所以用
+ *      count(*) filter correct - 当前行是否已包含）。实现上先插事实再计数时
+ *      会把本次计入，因此计数查询明确排除「刚刚插入的这一行」（按 id 排除）。
+ *
+ * 并发安全：build_level 用 UPDATE ... SET build_level = LEAST(build_level + gain, cap)
+ * 原子表达式，不读改写；LEAST 原子封顶 + CHECK 约束双保险。
+ */
+interface ScoringOutcome {
+  buildLevel: number;
+  gain: number;
+  scoring: { relevanceEffective: number; decayFactor: number; correctCount: number } | null;
+  state: AnswerResult["state"];
+}
+
+/** 读取当前进度（答错路径用：返回现状，不产生增量）。 */
+async function readBuildProgress(
+  trx: Kysely<Database>,
+  studentId: number,
+  knowledgeId: number,
+): Promise<ScoringOutcome> {
+  const existing = await trx
+    .selectFrom("student_exploration")
+    .select(["build_level", "state"])
+    .where("student_id", "=", studentId)
+    .where("knowledge_id", "=", knowledgeId)
+    .executeTakeFirst();
+  return {
+    buildLevel: Number(existing?.build_level ?? 0),
+    gain: 0,
+    scoring: null,
+    state: existing?.state ?? "unexplored",
+  };
+}
+
+async function applyBuildProgress(
+  trx: Kysely<Database>,
+  studentId: number,
+  questionId: number,
+  knowledgeId: number,
+): Promise<ScoringOutcome> {
+  // ── R_eff：直接关联 weight 与物化 relevance 取较大者 ──────────────
+  const directRow = await trx
+    .selectFrom("question_knowledge")
+    .select("weight")
+    .where("question_id", "=", questionId)
+    .where("knowledge_id", "=", knowledgeId)
+    .executeTakeFirst();
+  const materializedRow = await trx
+    .selectFrom("question_knowledge_relevance")
+    .select("relevance")
+    .where("question_id", "=", questionId)
+    .where("knowledge_id", "=", knowledgeId)
+    .executeTakeFirst();
+
+  const directWeight = directRow ? Number(directRow.weight) : null;
+  const relevance = materializedRow ? Number(materializedRow.relevance) : null;
+
+  // 资格判定：直接关联恒有资格（哪怕 weight < 0.3——它是教研显式认可）；
+  // 纯间接题要求 relevance ≥ 阈值。
+  const eligible = directWeight !== null || (relevance !== null && relevance >= SCORING_RELEVANCE_THRESHOLD);
+  if (!eligible) {
+    const current = await readBuildProgress(trx, studentId, knowledgeId);
+    return { ...current, scoring: null };
+  }
+
+  const relevanceEffective = Math.max(directWeight ?? 0, relevance ?? 0);
+
+  // ── 重复作答衰减：派生计数（不含刚刚插入的本次作答行）────────────
+  //   student_answer 的插入发生在本函数之前（submitAnswer/reviewWrongQuestion 第 3 步），
+  //   查询 max(id) 即当前行——排除法比「count - 1」更稳（答错历史不混入）。
+  const countRow = await trx
+    .selectFrom("student_answer")
+    .select(({ fn }) => [fn.countAll<number>().as("n")])
+    .where("student_id", "=", studentId)
+    .where("question_id", "=", questionId)
+    .where("knowledge_id", "=", knowledgeId)
+    .where("correct", "=", true)
+    .executeTakeFirstOrThrow();
+  // count 包含本次（刚插入的 correct=true 行），所以「此前答对次数」= count - 1。
+  // 边缘说明：本查询与插入在同一事务内——同一事务里不会有第二次提交读到
+  // 未提交的中间态；跨事务并发时两个事务各自看到对方的插入与否取决于
+  // 提交顺序，最终历史计数都会收敛到真实答对次数（append-only 事实表），
+  // 不发生重复计次或漏计的持久错误。按委托书要求不过度设计。
+  const priorCorrectCount = Math.max(0, Number(countRow.n) - 1);
+  const decayFactor = decayFactorForCorrectCount(priorCorrectCount);
+
+  const gain = relevanceEffective * decayFactor;
+
+  if (gain <= 0) {
+    // 衰减耗尽（第 4 次起答对）：不得分但也不回退，状态原样返回。
+    const current = await readBuildProgress(trx, studentId, knowledgeId);
+    return {
+      ...current,
+      scoring: { relevanceEffective, decayFactor, correctCount: priorCorrectCount + 1 },
+    };
+  }
+
+  // ── 推进：原子自增（LEAST 封顶）+ 状态晋级（explored → developing）────
+  //   upsert 语义：学生可能在未探索的节点上答题（边界情形，规则待确认——
+  //   最小实现是「照样记录与推进」，是否限制在已点亮节点留给用户决定）。
+  const row = await trx
+    .insertInto("student_exploration")
+    .values({
+      student_id: studentId,
+      knowledge_id: knowledgeId,
+      state: "developing",
+      build_level: String(gain),
+    })
+    .onConflict((oc) =>
+      oc.columns(["student_id", "knowledge_id"]).doUpdateSet({
+        // LEAST 原子封顶：build_level + gain 与上限取小，并发双击也不会越顶。
+        build_level: sql`LEAST(student_exploration.build_level + ${gain}, ${BUILD_LEVEL_CAP})`,
+        // 首次答对晋级 developing；已 developing/mastered 不回退。
+        state: sql`CASE WHEN student_exploration.state = 'explored' THEN 'developing' ELSE student_exploration.state END`,
+        updated_at: new Date(),
+      }),
+    )
+    .returning(["build_level", "state"])
+    .executeTakeFirstOrThrow();
+
+  return {
+    buildLevel: Number(row.build_level),
+    gain,
+    scoring: { relevanceEffective, decayFactor, correctCount: priorCorrectCount + 1 },
+    state: row.state,
+  };
 }
 
 /**
@@ -374,13 +549,13 @@ export function summarizeWrongQuestions(entries: WrongQuestionEntry[]): WrongQue
 }
 
 /**
- * 错题重练判分（里程碑 5）。
+ * 错题重练判分（里程碑 5；计分规则 v1 起与战斗同一套规则）。
  *
- * 与 submitAnswer 的差异（为什么不能简单复用）：
- *   1. 答对不推进 build_level——重练是对既有错题的补偿练习，
- *      若也加建设度，学生可以对同一道题反复刷分（答错→重练答对→再答错…）。
- *      待确认：教师可能希望重练也有奖励；规则冻结前走防刷的最小实现，
- *      本注释即标注点。
+ * 与 submitAnswer 的差异：
+ *   1. 计分规则 v1（用户冻结，documents/scoring-rules-v1.md §5）：
+ *      重练答对**同样推进建设度**——资格阈值、R_eff 缩放、重复作答衰减全部同规则。
+ *      防刷由衰减规则本身承担：同一 (student, question, knowledge) 第 4 次答对起
+ *      收益为 0，「答错→重练答对」循环在收益侧自然枯竭，不需要额外禁发。
  *   2. 必须显式带 knowledgeId——销账粒度是 (question, knowledge) 语境，
  *      错题本条目本身就带这个语境，重练必须原样打回去才能精准销账。
  *   3. 不要求该题当前处于未解决状态——已解决的题也允许再练（巩固），
@@ -412,7 +587,9 @@ export async function reviewWrongQuestion(
     if (!question) throw new BattleError("QUESTION_NOT_FOUND", "习题不存在");
     const content = question.content as unknown as QuestionContent;
 
-    // 语境校验与 submitAnswer 同规则：习题必须与指定知识点有直接关联。
+    // 语境校验与 submitAnswer 同规则（A2 方案）：直接关联 OR 物化表 relevance > 0。
+    // 间接题答错进错题本后，重练走同一语境销账——若这里只认直接关联，
+    // 间接题的错题重练会再次 404（与战斗提交同根因，必须一并放宽）。
     const links = await trx
       .selectFrom("question_knowledge")
       .select(["knowledge_id", "weight"])
@@ -421,7 +598,7 @@ export async function reviewWrongQuestion(
     if (links.length === 0) {
       throw new BattleError("QUESTION_NOT_LINKED", "该习题未关联任何知识点，无法作答");
     }
-    if (!links.some((link) => link.knowledge_id === input.knowledgeId)) {
+    if (!(await isValidKnowledgeContext(trx, input.questionId, input.knowledgeId))) {
       throw new BattleError("KNOWLEDGE_NOT_FOUND", "该习题与指定知识点无关联");
     }
 
@@ -437,14 +614,21 @@ export async function reviewWrongQuestion(
       })
       .execute();
 
+    // 计分规则 v1：重练与战斗同规则（资格阈值 × R_eff × 重复衰减，见函数头注释）。
+    const scored = correct
+      ? await applyBuildProgress(trx, studentId, input.questionId, input.knowledgeId)
+      : await readBuildProgress(trx, studentId, input.knowledgeId);
+
     return {
       correct,
       correctAnswer: content.answer,
       analysis: content.analysis,
       knowledgeId: input.knowledgeId,
       resolved: correct,
-      // 待确认：重练答对不推进建设度（防刷分，见函数头注释）。
-      buildLevelAdvanced: false,
+      buildLevelAdvanced: scored.gain > 0,
+      buildLevel: scored.buildLevel,
+      buildLevelGain: scored.gain,
+      scoring: scored.scoring,
     };
   });
 }

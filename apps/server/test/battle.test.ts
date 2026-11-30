@@ -169,10 +169,12 @@ describe.skipIf(!TEST_DATABASE_URL)("战斗 API 集成测试", () => {
     // 数据库事实与进度都必须落行。
     const answers = await client.query("SELECT correct FROM student_answer WHERE student_id = 1 AND question_id = 1");
     expect(answers.rows).toEqual([{ correct: true }]);
-    const exploration = await client.query<{ state: string; build_level: number }>(
+    const exploration = await client.query<{ state: string; build_level: string }>(
       "SELECT state, build_level FROM student_exploration WHERE student_id = 1 AND knowledge_id = 1",
     );
-    expect(exploration.rows[0]).toEqual({ state: "developing", build_level: 1 });
+    // numeric(6,3)（0006 迁移起）：node-postgres 返回字符串，断言转数值。
+    expect(exploration.rows[0]!.state).toBe("developing");
+    expect(Number(exploration.rows[0]!.build_level)).toBe(1);
   });
 
   it("答错：不加建设度、状态不变、录入错题本（unresolved）", async () => {
@@ -261,14 +263,16 @@ describe.skipIf(!TEST_DATABASE_URL)("战斗 API 集成测试", () => {
     expect(body.error.code).toBe("KNOWLEDGE_NOT_FOUND");
   });
 
-  it("build_level 连续答对推进到上限后封顶", async () => {
-    for (let i = 0; i < BUILD_LEVEL_CAP + 2; i++) {
-      await app.inject({ ...asUser(1, "student"), method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "A", knowledgeId: 1 } });
-    }
-    const exploration = await client.query<{ build_level: number }>(
+  it("build_level 小数收益在 cap 5 处截断（LEAST 原子封顶 + CHECK 约束）", async () => {
+    // 计分规则 v1 起答对收益是小数（基础 1 × R_eff × 衰减），cap 语义不变。
+    // 种子 4.8 建设度后一次满分答对（weight 1 × 首次 100% = +1）——
+    // LEAST(4.8 + 1, 5) 必须截断到 5 而不是 5.8。
+    await client.query("UPDATE student_exploration SET build_level = 4.8 WHERE student_id = 1 AND knowledge_id = 1");
+    await app.inject({ ...asUser(1, "student"), method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "A", knowledgeId: 1 } });
+    const exploration = await client.query<{ build_level: string }>(
       "SELECT build_level FROM student_exploration WHERE student_id = 1 AND knowledge_id = 1",
     );
-    expect(exploration.rows[0]!.build_level).toBe(BUILD_LEVEL_CAP);
+    expect(Number(exploration.rows[0]!.build_level)).toBe(BUILD_LEVEL_CAP);
   });
 
   it("填空题判分：归一化匹配 3/4，错误答案进错题本", async () => {
@@ -332,7 +336,7 @@ describe.skipIf(!TEST_DATABASE_URL)("战斗 API 集成测试", () => {
     expect(body.stats.byKnowledge[0]!.knowledgeId).toBe(2);
   });
 
-  it("重练答对：判分正确、销账（unresolved → 已解决）、不推进 build_level", async () => {
+  it("重练答对：判分正确、销账（unresolved → 已解决）、按同规则推进 build_level（计分规则 v1）", async () => {
     // 先答错进错题本。
     await app.inject({ ...asUser(1, "student"), method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "B", knowledgeId: 1 } });
 
@@ -352,7 +356,7 @@ describe.skipIf(!TEST_DATABASE_URL)("战斗 API 集成测试", () => {
     };
     expect(body.correct).toBe(true);
     expect(body.resolved).toBe(true);
-    expect(body.buildLevelAdvanced).toBe(false); // 最小实现：重练不加建设度（待确认）
+    expect(body.buildLevelAdvanced).toBe(true); // 计分规则 v1：重练与战斗同规则，首答满分推进
     expect(body.correctAnswer).toBe("A");
     expect(body.analysis).toBe("显然");
     expect(body.knowledgeId).toBe(1);
@@ -363,13 +367,13 @@ describe.skipIf(!TEST_DATABASE_URL)("战斗 API 集成测试", () => {
     expect(entries).toHaveLength(1);
     expect(entries[0]).toMatchObject({ questionId: 1, unresolved: false });
 
-    // 不推进建设度的铁证：student_exploration 里 build_level 仍是 0、状态仍是 explored
-    //（beforeEach 种子行本身存在；关键是答错与重练答对都没有推进它——
-    // 若重练误加建设度，这里会变成 1/developing）。
-    const exploration = await client.query<{ build_level: number; state: string }>(
+    // 计分规则 v1 的铁证：重练答对按同规则推进——build_level 1（weight 1 × 首答 100%）、
+    // state explored → developing。答错那次的记录不产生收益（衰减只计答对次数）。
+    const exploration = await client.query<{ build_level: string; state: string }>(
       "SELECT build_level, state FROM student_exploration WHERE student_id = 1 AND knowledge_id = 1",
     );
-    expect(exploration.rows[0]).toEqual({ build_level: 0, state: "explored" });
+    expect(Number(exploration.rows[0]!.build_level)).toBe(1);
+    expect(exploration.rows[0]!.state).toBe("developing");
   });
 
   it("重练答错：仍在错题本（未解决），错误次数累计", async () => {
@@ -436,6 +440,109 @@ describe.skipIf(!TEST_DATABASE_URL)("战斗 API 集成测试", () => {
     expect((empty.json() as { correct: boolean }).correct).toBe(false);
   });
 
+  // ── A2 方案：提交端口径放宽（间接传播题）────────────────────
+  // 原 bug（documents/battle-knowledge-mismatch-analysis.md）：
+  // 出题端「直接 ∪ 物化传播」、提交端只认直接关联，导致间接题提交必然 404。
+  // 这里的 q-indirect 只直接关联 kp-b，通过物化表传播到 kp-a——
+  // 正是「trig-sum-diff 的题出现在二倍角战斗」的最小复现。
+
+  it("A2：仅物化表间接关联的题提交成功（原 bug 场景），答对推进该语境建设度", async () => {
+    // q3 直接关联 kp-b(2)，物化表传播到 kp-a(1)（relevance 0.5）。
+    await client.query(
+      `INSERT INTO question (key, content) VALUES
+        ('q3', '{"type":"fill","stem":"sin15° 的值为","answer":"(√6-√2)/4","analysis":"和差公式"}')`,
+    );
+    await client.query("INSERT INTO question_knowledge (question_id, knowledge_id, weight) VALUES (3, 2, 1.0)");
+    await client.query(
+      "INSERT INTO question_knowledge_relevance (question_id, knowledge_id, relevance, graph_version) VALUES (3, 1, 0.5, 1)",
+    );
+
+    const response = await app.inject({ ...asUser(1, "student"),
+      method: "POST",
+      url: "/api/students/1/answer",
+      payload: { questionId: 3, answer: "(√6-√2)/4", knowledgeId: 1 }, // 间接语境：kp-a
+    });
+    // 修复前这里 404（KNOWLEDGE_NOT_FOUND）；A2 后必须放行。
+    expect(response.statusCode).toBe(200);
+    const body = response.json() as { correct: boolean; knowledgeId: number; buildLevel: number };
+    expect(body.correct).toBe(true);
+    expect(body.knowledgeId).toBe(1);
+
+    // 作答事实按 (question, knowledge) 语境落库——错题销账粒度本来就支持任意语境。
+    const answers = await client.query(
+      "SELECT knowledge_id, correct FROM student_answer WHERE student_id = 1 AND question_id = 3",
+    );
+    expect(answers.rows).toEqual([{ knowledge_id: 1, correct: true }]);
+  });
+
+  it("A2：物化表 relevance = 0 视为不相关，仍然拒绝（与边权语义一致）", async () => {
+    await client.query(
+      `INSERT INTO question (key, content) VALUES
+        ('q3', '{"type":"fill","stem":"x","answer":"1","analysis":"x"}')`,
+    );
+    await client.query("INSERT INTO question_knowledge (question_id, knowledge_id, weight) VALUES (3, 2, 1.0)");
+    await client.query(
+      "INSERT INTO question_knowledge_relevance (question_id, knowledge_id, relevance, graph_version) VALUES (3, 1, 0, 1)",
+    );
+
+    const response = await app.inject({ ...asUser(1, "student"),
+      method: "POST",
+      url: "/api/students/1/answer",
+      payload: { questionId: 3, answer: "1", knowledgeId: 1 },
+    });
+    expect(response.statusCode).toBe(404);
+  });
+
+  it("A2：完全无关的 knowledgeId 仍然拒绝（404）", async () => {
+    // q1 只直接关联 kp-a，物化表无任何行——kp-b 语境必须拒绝。
+    const response = await app.inject({ ...asUser(1, "student"),
+      method: "POST",
+      url: "/api/students/1/answer",
+      payload: { questionId: 1, answer: "A", knowledgeId: 2 },
+    });
+    expect(response.statusCode).toBe(404);
+    expect((response.json() as { error: { code: string } }).error.code).toBe("KNOWLEDGE_NOT_FOUND");
+  });
+
+  it("A2：错题重练对间接关联题不再 404（与 submitAnswer 同口径）", async () => {
+    // q3 间接关联 kp-a：先在 kp-a 语境答错进错题本，再重练答对销账——
+    // 修复前重练入口的只认直接关联校验会让这里再次 404。
+    await client.query(
+      `INSERT INTO question (key, content) VALUES
+        ('q3', '{"type":"fill","stem":"sin15° 的值为","answer":"(√6-√2)/4","analysis":"和差公式"}')`,
+    );
+    await client.query("INSERT INTO question_knowledge (question_id, knowledge_id, weight) VALUES (3, 2, 1.0)");
+    await client.query(
+      "INSERT INTO question_knowledge_relevance (question_id, knowledge_id, relevance, graph_version) VALUES (3, 1, 0.5, 1)",
+    );
+
+    const wrong = await app.inject({ ...asUser(1, "student"),
+      method: "POST",
+      url: "/api/students/1/answer",
+      payload: { questionId: 3, answer: "错误答案", knowledgeId: 1 },
+    });
+    expect(wrong.statusCode).toBe(200);
+
+    const review = await app.inject({ ...asUser(1, "student"),
+      method: "POST",
+      url: "/api/students/1/wrong-questions/review",
+      payload: { questionId: 3, knowledgeId: 1, answer: "(√6-√2)/4" },
+    });
+    expect(review.statusCode).toBe(200);
+    const body = review.json() as { correct: boolean; resolved: boolean };
+    expect(body.correct).toBe(true);
+    expect(body.resolved).toBe(true);
+
+    // 销账验证：错题本里该 (question, knowledge) 组已解决。
+    const entries = (
+      (await app.inject({ ...asUser(1, "student"), method: "GET", url: "/api/students/1/wrong-questions" })).json() as {
+        entries: Array<{ questionId: number; knowledgeId: number; unresolved: boolean }>;
+      }
+    ).entries;
+    const entry = entries.find((e) => e.questionId === 3 && e.knowledgeId === 1);
+    expect(entry?.unresolved).toBe(false);
+  });
+
   it("作答事实落库：重练也走 append-only 事实表（派生唯一事实源）", async () => {
     await app.inject({ ...asUser(1, "student"), method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "B", knowledgeId: 1 } });
     await app.inject({ ...asUser(1, "student"), method: "POST", url: "/api/students/1/wrong-questions/review", payload: { questionId: 1, knowledgeId: 1, answer: "A" } });
@@ -444,5 +551,203 @@ describe.skipIf(!TEST_DATABASE_URL)("战斗 API 集成测试", () => {
       "SELECT correct FROM student_answer WHERE student_id = 1 AND question_id = 1 ORDER BY answered_at, id",
     );
     expect(rows.rows).toEqual([{ correct: false }, { correct: true }]);
+  });
+
+  // ── 计分规则 v1（documents/scoring-rules-v1.md，用户冻结）────────────
+  // 覆盖验收标准 (a)-(g)：资格阈值 / R_eff 缩放 / 重复作答衰减 /
+  // 答错不计衰减 / 小数累积与 cap / 重练同规则。
+
+  /** 在 kp-b(2) 挂一道题，物化表传播到 kp-a(1) 指定 relevance，返回 questionId。 */
+  async function seedIndirectQuestion(key: string, relevance: string, directWeight = "1.0"): Promise<number> {
+    const inserted = await client.query<{ id: number }>(
+      `INSERT INTO question (key, content) VALUES ($1, $2) RETURNING id`,
+      [key, JSON.stringify({ type: "fill", stem: "x", answer: "1", analysis: "x" })],
+    );
+    const qid = inserted.rows[0]!.id;
+    await client.query("INSERT INTO question_knowledge (question_id, knowledge_id, weight) VALUES ($1, 2, $2)", [qid, directWeight]);
+    await client.query(
+      "INSERT INTO question_knowledge_relevance (question_id, knowledge_id, relevance, graph_version) VALUES ($1, 1, $2, 1)",
+      [qid, relevance],
+    );
+    return qid;
+  }
+
+  async function buildLevelOf(knowledgeId: number): Promise<number> {
+    const row = await client.query<{ build_level: string }>(
+      "SELECT build_level FROM student_exploration WHERE student_id = 1 AND knowledge_id = $1",
+      [knowledgeId],
+    );
+    return Number(row.rows[0]?.build_level ?? 0);
+  }
+
+  it("规则v1-(a)：直接关联题首答满分（weight × 1 × 100%），weight < 1 按 weight 缩放", async () => {
+    // q1 weight 1.0 首答 → +1.0；再把 q2 的 weight 改 0.6 验证缩放。
+    await client.query("UPDATE question_knowledge SET weight = 0.6 WHERE question_id = 2 AND knowledge_id = 1");
+
+    const r1 = await app.inject({ ...asUser(1, "student"), method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "A", knowledgeId: 1 } });
+    const b1 = r1.json() as { buildLevelGain: number; scoring: { relevanceEffective: number; decayFactor: number; correctCount: number } };
+    expect(b1.buildLevelGain).toBe(1);
+    expect(b1.scoring).toMatchObject({ relevanceEffective: 1, decayFactor: 1, correctCount: 1 });
+
+    const r2 = await app.inject({ ...asUser(1, "student"), method: "POST", url: "/api/students/1/answer", payload: { questionId: 2, answer: "3/4", knowledgeId: 1 } });
+    const b2 = r2.json() as { buildLevelGain: number; scoring: { relevanceEffective: number } | null };
+    expect(b2.buildLevelGain).toBeCloseTo(0.6, 5);
+    expect(b2.scoring?.relevanceEffective).toBeCloseTo(0.6, 5);
+    // 小数累积：1 + 0.6 = 1.6
+    expect(await buildLevelOf(1)).toBeCloseTo(1.6, 5);
+  });
+
+  it("规则v1-(b)：间接题 R≥0.3 首答按 R 缩放；与直接通道并存时取较大者", async () => {
+    // q3 只直接挂 kp-b，物化表传播到 kp-a relevance 0.5 → kp-a 语境 +0.5
+    const qid = await seedIndirectQuestion("q-ind-b", "0.5");
+    const response = await app.inject({ ...asUser(1, "student"),
+      method: "POST",
+      url: "/api/students/1/answer",
+      payload: { questionId: qid, answer: "1", knowledgeId: 1 },
+    });
+    expect(response.statusCode).toBe(200);
+    const body = response.json() as { buildLevelGain: number; scoring: { relevanceEffective: number } | null };
+    expect(body.buildLevelGain).toBeCloseTo(0.5, 5);
+    expect(body.scoring?.relevanceEffective).toBeCloseTo(0.5, 5);
+    expect(await buildLevelOf(1)).toBeCloseTo(0.5, 5);
+  });
+
+  it("规则v1-(b2)：直接 weight 与物化 relevance 并存时 R_eff 取较大者", async () => {
+    // q1 直接挂 kp-a weight 0.4，物化表 relevance 0.7 → R_eff = 0.7（取大）
+    await client.query("UPDATE question_knowledge SET weight = 0.4 WHERE question_id = 1 AND knowledge_id = 1");
+    await client.query(
+      "INSERT INTO question_knowledge_relevance (question_id, knowledge_id, relevance, graph_version) VALUES (1, 1, 0.7, 1)",
+    );
+    const response = await app.inject({ ...asUser(1, "student"), method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "A", knowledgeId: 1 } });
+    const body = response.json() as { buildLevelGain: number };
+    expect(body.buildLevelGain).toBeCloseTo(0.7, 5);
+  });
+
+  it("规则v1-(c)：间接题 0<R<0.3 答对不进建设度，但作答记录照写、不 404", async () => {
+    const qid = await seedIndirectQuestion("q-ind-low", "0.2");
+    const response = await app.inject({ ...asUser(1, "student"),
+      method: "POST",
+      url: "/api/students/1/answer",
+      payload: { questionId: qid, answer: "1", knowledgeId: 1 },
+    });
+    expect(response.statusCode).toBe(200); // 不 404：作答语境仍然有效
+    const body = response.json() as { correct: boolean; buildLevelGain: number; buildLevel: number; scoring: null };
+    expect(body.correct).toBe(true);
+    expect(body.buildLevelGain).toBe(0); // 低于阈值不得分
+    expect(body.scoring).toBeNull();
+    expect(await buildLevelOf(1)).toBe(0); // 建设度不动
+    // 作答事实照写（错题本/历史派生的唯一事实源）。
+    const answers = await client.query("SELECT correct FROM student_answer WHERE student_id = 1 AND question_id = $1", [qid]);
+    expect(answers.rows).toEqual([{ correct: true }]);
+  });
+
+  it("规则v1-(c2)：间接题 0<R<0.3 答错照进错题本", async () => {
+    const qid = await seedIndirectQuestion("q-ind-low-w", "0.2");
+    const response = await app.inject({ ...asUser(1, "student"),
+      method: "POST",
+      url: "/api/students/1/answer",
+      payload: { questionId: qid, answer: "错", knowledgeId: 1 },
+    });
+    expect(response.statusCode).toBe(200);
+    expect((response.json() as { recordedToWrongBook: boolean }).recordedToWrongBook).toBe(true);
+    const wrong = await app.inject({ ...asUser(1, "student"), method: "GET", url: "/api/students/1/wrong-questions" });
+    const entries = (wrong.json() as { entries: Array<{ questionId: number; unresolved: boolean }> }).entries;
+    expect(entries.find((e) => e.questionId === qid)?.unresolved).toBe(true);
+  });
+
+  it("规则v1-(d)：重复答对衰减 100%/50%/25%，第 4 次起 0", async () => {
+    // q1 直接 weight 1.0：连答 5 次，收益应为 1 / 0.5 / 0.25 / 0 / 0。
+    const gains: number[] = [];
+    for (let i = 0; i < 5; i++) {
+      const r = await app.inject({ ...asUser(1, "student"), method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "A", knowledgeId: 1 } });
+      gains.push((r.json() as { buildLevelGain: number }).buildLevelGain);
+    }
+    expect(gains[0]).toBeCloseTo(1, 5);
+    expect(gains[1]).toBeCloseTo(0.5, 5);
+    expect(gains[2]).toBeCloseTo(0.25, 5);
+    expect(gains[3]).toBe(0); // 第 4 次起截断为 0（不是 0.125！）
+    expect(gains[4]).toBe(0);
+    // 累计建设度 = 1 + 0.5 + 0.25 = 1.75（小数正确累积）
+    expect(await buildLevelOf(1)).toBeCloseTo(1.75, 5);
+  });
+
+  it("规则v1-(e)：答错不计入衰减次数（错后首对仍满分）", async () => {
+    // 先答错 3 次，再答对——第 1 次答对仍应为满分 1.0。
+    for (let i = 0; i < 3; i++) {
+      await app.inject({ ...asUser(1, "student"), method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "B", knowledgeId: 1 } });
+    }
+    const r = await app.inject({ ...asUser(1, "student"), method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "A", knowledgeId: 1 } });
+    const body = r.json() as { buildLevelGain: number; scoring: { correctCount: number; decayFactor: number } | null };
+    expect(body.buildLevelGain).toBeCloseTo(1, 5);
+    expect(body.scoring).toMatchObject({ correctCount: 1, decayFactor: 1 });
+  });
+
+  it("规则v1-(e2)：衰减粒度是 (student, question, knowledge)——换知识点语境重新计次", async () => {
+    // q1 同时挂 kp-a(1.0) 与 kp-b(0.8)：kp-a 答对两次后，kp-b 语境首答仍是 100%。
+    await client.query("INSERT INTO question_knowledge (question_id, knowledge_id, weight) VALUES (1, 2, 0.8) ON CONFLICT DO NOTHING");
+    await client.query("INSERT INTO student_exploration (student_id, knowledge_id, state, explored_at) VALUES (1, 2, 'explored', now()) ON CONFLICT DO NOTHING");
+    await app.inject({ ...asUser(1, "student"), method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "A", knowledgeId: 1 } });
+    await app.inject({ ...asUser(1, "student"), method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "A", knowledgeId: 1 } });
+    const r = await app.inject({ ...asUser(1, "student"), method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "A", knowledgeId: 2 } });
+    const body = r.json() as { buildLevelGain: number; scoring: { correctCount: number } | null };
+    // kp-b 语境首次答对：weight 0.8 × 100% = 0.8（若错误地跨语境计次会衰减成 0.2）
+    expect(body.buildLevelGain).toBeCloseTo(0.8, 5);
+    expect(body.scoring?.correctCount).toBe(1);
+  });
+
+  it("规则v1-(f)：小数 build_level 正确累积（多次缩放收益求和）", async () => {
+    // q1(weight 0.5) 首答 +0.5；q2(weight 0.3 改后) 首答 +0.3 → 累计 0.8
+    await client.query("UPDATE question_knowledge SET weight = 0.5 WHERE question_id = 1 AND knowledge_id = 1");
+    await client.query("UPDATE question_knowledge SET weight = 0.3 WHERE question_id = 2 AND knowledge_id = 1");
+    await app.inject({ ...asUser(1, "student"), method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "A", knowledgeId: 1 } });
+    await app.inject({ ...asUser(1, "student"), method: "POST", url: "/api/students/1/answer", payload: { questionId: 2, answer: "3/4", knowledgeId: 1 } });
+    expect(await buildLevelOf(1)).toBeCloseTo(0.8, 5);
+  });
+
+  it("规则v1-(g)：错题重练同规则——重练答对计入衰减序列（与战斗共享计数）", async () => {
+    // 战斗答对 1 次（+1），答错 1 次进错题本，重练答对——这是该 (q,k) 第 2 次答对，
+    // 衰减 50%：+0.5。再次重练答对是第 3 次：+0.25。
+    await app.inject({ ...asUser(1, "student"), method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "A", knowledgeId: 1 } });
+    await app.inject({ ...asUser(1, "student"), method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "B", knowledgeId: 1 } });
+
+    const review1 = await app.inject({ ...asUser(1, "student"),
+      method: "POST",
+      url: "/api/students/1/wrong-questions/review",
+      payload: { questionId: 1, knowledgeId: 1, answer: "A" },
+    });
+    const b1 = review1.json() as { correct: boolean; buildLevelAdvanced: boolean; buildLevelGain: number; scoring: { correctCount: number } | null };
+    expect(b1.correct).toBe(true);
+    expect(b1.buildLevelAdvanced).toBe(true);
+    expect(b1.buildLevelGain).toBeCloseTo(0.5, 5); // 第 2 次答对（战斗那次已计）
+    expect(b1.scoring?.correctCount).toBe(2);
+
+    const review2 = await app.inject({ ...asUser(1, "student"),
+      method: "POST",
+      url: "/api/students/1/wrong-questions/review",
+      payload: { questionId: 1, knowledgeId: 1, answer: "A" },
+    });
+    const b2 = review2.json() as { buildLevelGain: number };
+    expect(b2.buildLevelGain).toBeCloseTo(0.25, 5); // 第 3 次答对 25%
+    // 总累积：1 + 0.5 + 0.25 = 1.75
+    expect(await buildLevelOf(1)).toBeCloseTo(1.75, 5);
+  });
+
+  it("规则v1-(g2)：重练第 4 次答对起收益为 0（衰减截断），buildLevelAdvanced=false", async () => {
+    // 连答对 3 次耗尽几何衰减，第 4 次重练答对不得分但销账照常。
+    await app.inject({ ...asUser(1, "student"), method: "POST", url: "/api/students/1/answer", payload: { questionId: 1, answer: "B", knowledgeId: 1 } });
+    for (let i = 0; i < 3; i++) {
+      await app.inject({ ...asUser(1, "student"), method: "POST", url: "/api/students/1/wrong-questions/review", payload: { questionId: 1, knowledgeId: 1, answer: "A" } });
+    }
+    const review4 = await app.inject({ ...asUser(1, "student"),
+      method: "POST",
+      url: "/api/students/1/wrong-questions/review",
+      payload: { questionId: 1, knowledgeId: 1, answer: "A" },
+    });
+    const b4 = review4.json() as { correct: boolean; resolved: boolean; buildLevelAdvanced: boolean; buildLevelGain: number };
+    expect(b4.correct).toBe(true);
+    expect(b4.resolved).toBe(true); // 销账语义不受计分影响
+    expect(b4.buildLevelAdvanced).toBe(false); // 但收益已枯竭
+    expect(b4.buildLevelGain).toBe(0);
+    expect(await buildLevelOf(1)).toBeCloseTo(1.75, 5); // 累计停在 1.75
   });
 });

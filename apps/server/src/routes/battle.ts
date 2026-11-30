@@ -113,8 +113,9 @@ export async function battleRoutes(fastify: FastifyInstance): Promise<void> {
     },
   );
 
-  // 错题重练：判分逻辑与 /answer 相同，但答对只销账、不推进 build_level
-  // （防刷分——待确认：教师可能希望重练也有奖励，见 service.ts 函数头注释）。
+  // 错题重练：判分逻辑与 /answer 相同；计分规则 v1 起答对按同规则推进
+  // build_level（资格阈值 × R_eff × 重复衰减——防刷由衰减规则本身承担，
+  // 见 service.ts 函数头注释与 documents/scoring-rules-v1.md）。
   app.post(
     "/api/students/:id/wrong-questions/review",
     { schema: { params: studentParamsSchema, body: reviewInputSchema }, preHandler: [fastify.authenticate] },

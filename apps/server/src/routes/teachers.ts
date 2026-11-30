@@ -126,7 +126,10 @@ function toOverview(
   };
 }
 
-/** 批量查询名下学生的建设度分布（buildLevel → 节点数），返回 studentId 索引的 map。 */
+/** 批量查询名下学生的建设度分布（buildLevel → 节点数），返回 studentId 索引的 map。
+ *  计分规则 v1 起 build_level 是小数（0006 迁移）：分布按 floor 整数分桶
+ *  （3.7 计入 "3" 桶），教师看到的是「达到第几级」的分布而不是精确小数直方图——
+ *  小数位本身就是连续进度的表达，逐值分桶会让分布稀释失去意义。 */
 async function loadBuildLevelDistributions(
   db: Kysely<Database>,
   studentIds: number[],
@@ -135,13 +138,13 @@ async function loadBuildLevelDistributions(
   if (studentIds.length === 0) return result;
   const rows = await db
     .selectFrom("student_exploration")
-    .select(["student_id", "build_level", sql<number>`count(*)`.as("n")])
+    .select(["student_id", sql<number>`floor(build_level)::int`.as("build_bucket"), sql<number>`count(*)`.as("n")])
     .where("student_id", "in", studentIds)
-    .groupBy(["student_id", "build_level"])
+    .groupBy(["student_id", sql`floor(build_level)`])
     .execute();
   for (const row of rows) {
     const dist = result.get(row.student_id) ?? {};
-    dist[String(row.build_level)] = Number(row.n);
+    dist[String(row.build_bucket)] = Number(row.n);
     result.set(row.student_id, dist);
   }
   return result;
@@ -159,7 +162,7 @@ export async function loadStudentOverviews(db: Kysely<Database>, teacherId: numb
            COALESCE(ex.explored_count, 0)::int AS explored_count,
            COALESCE(ex.developing_count, 0)::int AS developing_count,
            COALESCE(ex.mastered_count, 0)::int AS mastered_count,
-           COALESCE(ex.total_build_level, 0)::int AS total_build_level,
+           COALESCE(ex.total_build_level, 0)::float8 AS total_build_level,
            COALESCE(wq.unresolved_wrong_count, 0)::int AS unresolved_wrong_count,
            act.last_active_at
     FROM teacher_student ts

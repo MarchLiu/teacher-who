@@ -39,7 +39,8 @@ interface ExplorationRow {
   knowledge_id: number;
   state: ExplorationStateLiteral;
   explored_at: Date | null;
-  build_level: number;
+  /** numeric(6,3)（0006 迁移起小数化）——node-postgres 以 string 返回，出口处 Number() 转换。 */
+  build_level: string;
 }
 
 /**
@@ -93,7 +94,7 @@ export async function loadStudentMap(
       meta: point.meta,
       state: exploration?.state ?? "unexplored",
       exploredAt: exploration?.explored_at?.toISOString() ?? null,
-      buildLevel: exploration?.build_level ?? 0,
+      buildLevel: Number(exploration?.build_level ?? 0),
     };
   });
 
@@ -248,7 +249,7 @@ export async function exploreKnowledge(
         meta: point.meta,
         state: "explored",
         exploredAt: (exploredRow.explored_at ?? new Date()).toISOString(),
-        buildLevel: exploredRow.build_level,
+        buildLevel: Number(exploredRow.build_level),
       },
       newlyExplorableIds,
     };

@@ -109,7 +109,12 @@ export interface StudentExplorationTable {
   knowledge_id: number;
   state: ExplorationStateLiteral;
   explored_at: Date | null;
-  build_level: Generated<number>;
+  /**
+   * 建设度（numeric(6,3)，0006 迁移起小数化）：node-postgres 以 string 返回 numeric，
+   * 读取端统一 Number() 转换（见 battle/service.ts 与 exploration/service.ts）。
+   * INSERT 时可省略（DEFAULT 0）或直接写 number——Kysely 会序列化为文本参数。
+   */
+  build_level: Generated<string>;
   updated_at: Generated<Date>;
 }
 

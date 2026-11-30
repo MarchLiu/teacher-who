@@ -150,7 +150,8 @@ export type Student = z.infer<typeof studentSchema>;
 
 /**
  * 学生个人地图中的一个节点：知识点本身 + 该学生的探索状态。
- * buildLevel（建设度）数值规则待确认，当前只是持久化占位。
+ * buildLevel（建设度）自间接题计分规则 v1（0006 迁移）起为 decimal：
+ *   增量 = 基础增量(1) × R_eff × 衰减系数 ∈ (0,1]，cap 5——见 documents/scoring-rules-v1.md。
  */
 export const studentMapNodeSchema = z.object({
   id: z.number().int().positive(),
@@ -158,7 +159,7 @@ export const studentMapNodeSchema = z.object({
   meta: z.record(z.unknown()).default({}),
   state: explorationStateSchema,
   exploredAt: z.string().datetime({ offset: true }).nullable(),
-  buildLevel: z.number().int().min(0),
+  buildLevel: z.number().min(0).max(5),
 });
 export type StudentMapNode = z.infer<typeof studentMapNodeSchema>;
 
@@ -232,6 +233,19 @@ export const knowledgeQuestionsResultSchema = z.object({
 });
 export type KnowledgeQuestionsResult = z.infer<typeof knowledgeQuestionsResultSchema>;
 
+/**
+ * 战斗错误形态分类（B 方案：前端容错降级）。
+ *
+ * 战斗状态机横跨两端（后端错误码 → 前端降级策略），分类语义必须在共享层冻结：
+ *   fatal       不可恢复——战斗资源本身缺失（拉题失败、无题可战），只能结束战斗；
+ *   recoverable 可恢复——提交途中的网络错误/5xx/超时，题目与进度仍在，
+ *               学生可以「重试 / 跳过本题 / 结束战斗」。
+ * 业务拒绝（404/422）不进入 error 态：前端直接将本题标记 skipped 并自动推进，
+ * 不中断战斗流程（见 documents/battle-knowledge-mismatch-analysis.md §B）。
+ */
+export const battleErrorKindSchema = z.enum(["fatal", "recoverable"]);
+export type BattleErrorKind = z.infer<typeof battleErrorKindSchema>;
+
 /** POST /api/students/:id/answer 的输入。knowledgeId 缺省时后端取权重最高的直接关联知识点。 */
 export const answerInputSchema = z.object({
   questionId: z.number().int().positive(),
@@ -247,8 +261,22 @@ export const answerResultSchema = z.object({
   analysis: z.string(),
   /** 作答记账的知识点及其建设度变化。 */
   knowledgeId: z.number().int().positive(),
-  buildLevel: z.number().int().min(0),
+  buildLevel: z.number().min(0).max(5),
   buildLevelCap: z.number().int().positive(),
+  /**
+   * 本次作答实际推进的建设度增量（0 = 未推进）：
+   *   答错、低相关（间接题 0<R<0.3）或衰减耗尽（第 4 次起答对）时为 0。
+   *   前端用它区分「答对但不得分」与「答对得分」，而不是只能看到总分变化。
+   */
+  buildLevelGain: z.number().min(0),
+  /** 计分依据的有效相关度（R_eff）与重复作答衰减系数，未计分（答错/低相关）时为 null。 */
+  scoring: z
+    .object({
+      relevanceEffective: z.number().min(0).max(1),
+      decayFactor: z.number().min(0).max(1),
+      correctCount: z.number().int().min(0),
+    })
+    .nullable(),
   state: explorationStateSchema,
   /** correct=false 时提示已进错题本（未解决）。 */
   recordedToWrongBook: z.boolean(),
@@ -325,11 +353,20 @@ export const reviewResultSchema = z.object({
   /** 答对即销账（resolved=true）；答错仍在错题本。 */
   resolved: z.boolean(),
   /**
-   * 待确认：重练答对是否推进 build_level？
-   * 最小实现固定为 false（不推进、防止刷分），教师可能希望重练也有奖励——
-   * 规则冻结后此字段才有意义，现在保留占位让前端能感知「这次答对没加建设度」。
+   * 本次重练是否推进了建设度：间接题计分规则 v1 起重练与战斗同规则
+   * （受 R 缩放与重复作答衰减约束），true = 本次有非零增量。
    */
   buildLevelAdvanced: z.boolean(),
+  /** 推进后的最新建设度与本次增量（与 answerResult 同语义，供前端统一渲染）。 */
+  buildLevel: z.number().min(0).max(5),
+  buildLevelGain: z.number().min(0),
+  scoring: z
+    .object({
+      relevanceEffective: z.number().min(0).max(1),
+      decayFactor: z.number().min(0).max(1),
+      correctCount: z.number().int().min(0),
+    })
+    .nullable(),
 });
 export type ReviewResult = z.infer<typeof reviewResultSchema>;
 
@@ -405,7 +442,7 @@ export const teacherStudentOverviewSchema = z.object({
   developingCount: z.number().int().min(0),
   masteredCount: z.number().int().min(0),
   /** 累计建设度（所有节点 build_level 之和）。 */
-  totalBuildLevel: z.number().int().min(0),
+  totalBuildLevel: z.number().min(0),
   /** 建设度分布：键是 buildLevel（0..5），值是节点数。 */
   buildLevelDistribution: z.record(z.number().int().min(0)),
   /** 未解决错题数。 */
