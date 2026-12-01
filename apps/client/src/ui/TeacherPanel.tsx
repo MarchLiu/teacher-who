@@ -150,7 +150,13 @@ function StudentDetail({
   );
 }
 
-export function TeacherPanel({ onOpenGraphEditor }: { onOpenGraphEditor: () => void }) {
+export function TeacherPanel({
+  onOpenGraphEditor,
+  onOpenContentReview,
+}: {
+  onOpenGraphEditor: () => void;
+  onOpenContentReview: () => void;
+}) {
   const user = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
   const [students, setStudents] = useState<TeacherStudentOverview[] | null>(null);
@@ -223,6 +229,9 @@ export function TeacherPanel({ onOpenGraphEditor }: { onOpenGraphEditor: () => v
           {user?.displayName}（教师）
           <button type="button" className="link-button" onClick={onOpenGraphEditor}>
             图谱编辑器 →
+          </button>
+          <button type="button" className="link-button" onClick={onOpenContentReview}>
+            讲解审核 →
           </button>
           <button type="button" onClick={() => void logout()} className="link-button">
             退出

@@ -36,6 +36,7 @@ import { authRoutes } from "./routes/auth.js";
 import { teacherRoutes } from "./routes/teachers.js";
 import { adminRoutes } from "./routes/admin.js";
 import { graphEditorRoutes } from "./routes/graph-editor.js";
+import { contentReviewRoutes } from "./routes/content-review.js";
 import { deeplinkRoutes } from "./routes/deeplink.js";
 
 export interface BuildAppOptions {
@@ -77,6 +78,7 @@ export async function buildApp(opts: BuildAppOptions): Promise<FastifyInstance> 
   await app.register(teacherRoutes);
   await app.register(adminRoutes);
   await app.register(graphEditorRoutes);
+  await app.register(contentReviewRoutes);
   await app.register(deeplinkRoutes);
 
   // 健康检查：编排/监控/开发自检用。

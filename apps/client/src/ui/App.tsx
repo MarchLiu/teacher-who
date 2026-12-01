@@ -28,6 +28,7 @@ import { LoginPage } from "./LoginPage";
 import { TeacherPanel } from "./TeacherPanel";
 import { AdminPanel } from "./AdminPanel";
 import { GraphEditor } from "./GraphEditor";
+import { ContentReviewPanel } from "./ContentReviewPanel";
 import { useMapStore } from "./store";
 import { useAuthStore } from "./auth-store";
 import { apiFetch } from "../lib/api";
@@ -207,13 +208,16 @@ function StudentView() {
  * 教师编辑的就是学生看到的地图（数据语义的一致性比多图谱灵活性重要）。
  */
 function TeacherView() {
-  const [view, setView] = useState<"students" | "editor">("students");
+  const [view, setView] = useState<"students" | "editor" | "content-review">("students");
   if (view === "editor") {
     // "primary" 由服务端解析为当前正式图谱（与学生端默认图谱同规则）——
     // 前端不硬编码图谱 key，将来图谱改名/换版也不需要改前端。
     return <GraphEditor graphKey="primary" onBack={() => setView("students")} />;
   }
-  return <TeacherPanel onOpenGraphEditor={() => setView("editor")} />;
+  if (view === "content-review") {
+    return <ContentReviewPanel onBack={() => setView("students")} />;
+  }
+  return <TeacherPanel onOpenGraphEditor={() => setView("editor")} onOpenContentReview={() => setView("content-review")} />;
 }
 
 export function App() {

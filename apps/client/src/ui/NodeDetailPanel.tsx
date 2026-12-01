@@ -12,10 +12,10 @@
  *   这正是分层约定里 UI 层的本职。
  */
 import { useEffect, useRef, useState } from "react";
-import { marked } from "marked";
 import { knowledgeContentResultSchema, type KnowledgeContentResult } from "@teacher/shared";
 import { gameBridge } from "../bridge";
 import { apiFetch } from "../lib/api";
+import { renderKnowledgeMarkdown } from "../lib/markdown";
 import { useMapStore } from "./store";
 
 function displayName(metaName: unknown, fallback: string): string {
@@ -34,8 +34,8 @@ type ContentState =
  *
  * 设计决策：
  *   - 懒加载：正文是长文本，只有用户显式展开才发请求（知识点会话内缓存）；
- *   - markdown 用 marked 渲染后 innerHTML 注入——内容是受控种子资产（教师/AI 撰写入库），
- *     非用户输入，XSS 面可控；若未来开放用户投稿需加 DOMPurify；
+ *   - markdown 走 lib/markdown.ts：先转义 raw HTML 再用 marked 渲染后 innerHTML 注入，
+ *     避免教师可编辑正文带来 HTML 注入面，同时正确显示数学不等号；
  *   - AI 补写且未审核的内容挂「AI 补充·待教师审核」角标， provenance 对学生透明。
  */
 function KnowledgeContentSection({ studentId, knowledgeId }: { studentId: number; knowledgeId: number }) {
@@ -66,7 +66,7 @@ function KnowledgeContentSection({ studentId, knowledgeId }: { studentId: number
         setState({ kind: "error", message: "内容格式异常" });
         return;
       }
-      const html = (await marked.parse(parsed.data.body_md, { async: true })) as string;
+      const html = await renderKnowledgeMarkdown(parsed.data.body_md);
       setState({ kind: "loaded", content: parsed.data, html });
     })();
   }, [expanded, state.kind, studentId, knowledgeId]);
@@ -97,7 +97,7 @@ function KnowledgeContentSection({ studentId, knowledgeId }: { studentId: number
               )}
               <div
                 className="knowledge-content__markdown"
-                // 内容是受控种子资产（非用户输入），见组件头注释。
+                // raw HTML 已在 lib/markdown.ts 中转义，见组件头注释。
                 dangerouslySetInnerHTML={{ __html: state.html }}
               />
             </>

@@ -500,6 +500,96 @@ export const adminUsersResultSchema = z.object({
 export type AdminUsersResult = z.infer<typeof adminUsersResultSchema>;
 
 // ────────────────────────────────────────────────────────────────
+// 教师工作台：知识点讲解正文审核（里程碑 11）
+//
+// 内容审核是「图谱级管理视图」而不是某位教师的私有数据：
+// 正文资产挂在知识点上（knowledge_content.knowledge_id 兼主键），
+// 任何 teacher/admin 都可以审核；graphKey 只用于确定「关联边数」等
+// 图谱语境统计，与支持 "primary" 别名的图谱编辑器保持一致。
+// ────────────────────────────────────────────────────────────────
+
+export const contentReviewStatusFilterSchema = z.enum(["pending", "approved", "all"]);
+export type ContentReviewStatusFilter = z.infer<typeof contentReviewStatusFilterSchema>;
+
+/** GET /api/graphs/:graphKey/content-review 的 query。 */
+export const contentReviewListQuerySchema = z.object({
+  status: contentReviewStatusFilterSchema.default("pending"),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+  /** 搜索知识点 key/中文名/模块名/正文片段。 */
+  search: z.string().trim().max(120).optional(),
+  /** 按模块过滤；传模块中文名（moduleName，缺失时回退 module）。 */
+  module: z.string().trim().max(120).optional(),
+});
+export type ContentReviewListQuery = z.infer<typeof contentReviewListQuerySchema>;
+
+/** 审核列表行：正文只给摘要与长度，完整 Markdown 走详情端点。 */
+export const contentReviewItemSchema = z.object({
+  knowledgeId: z.number().int().positive(),
+  key: z.string(),
+  name: z.string(),
+  module: z.string(),
+  moduleName: z.string(),
+  description: z.string(),
+  source: knowledgeContentSourceSchema,
+  review_status: knowledgeContentReviewStatusSchema,
+  bodyLength: z.number().int().min(0),
+  excerpt: z.string(),
+  /** 当前图谱语境下未过期关联边数（无向计数：src 或 dst 命中都算）。 */
+  edgeCount: z.number().int().min(0),
+  updatedAt: z.string().datetime({ offset: true }),
+});
+export type ContentReviewItem = z.infer<typeof contentReviewItemSchema>;
+
+export const contentReviewModuleStatSchema = z.object({
+  module: z.string(),
+  moduleName: z.string(),
+  total: z.number().int().min(0),
+  pending: z.number().int().min(0),
+  approved: z.number().int().min(0),
+});
+export type ContentReviewModuleStat = z.infer<typeof contentReviewModuleStatSchema>;
+
+export const contentReviewListResultSchema = z.object({
+  graph: z.object({ id: z.number().int().positive(), key: z.string(), version: z.number().int().positive() }),
+  items: z.array(contentReviewItemSchema),
+  page: z.number().int().min(1),
+  pageSize: z.number().int().min(1),
+  total: z.number().int().min(0),
+  /** 状态计数（不按当前搜索/模块过滤），供筛选标签展示。 */
+  counts: z.object({
+    pending: z.number().int().min(0),
+    approved: z.number().int().min(0),
+    total: z.number().int().min(0),
+  }),
+  /** 模块分布（不按当前搜索/模块过滤），供模块筛选与分组导航。 */
+  modules: z.array(contentReviewModuleStatSchema),
+});
+export type ContentReviewListResult = z.infer<typeof contentReviewListResultSchema>;
+
+/** 审核详情：完整正文 + 知识点图谱语境 + 学生端可见性说明。 */
+export const contentReviewDetailSchema = contentReviewItemSchema.extend({
+  body_md: z.string(),
+  createdAt: z.string().datetime({ offset: true }),
+  /** 学生端联动规则的显式说明：避免教师误以为「待审核=学生不可见」。 */
+  studentVisibilityNote: z.string(),
+});
+export type ContentReviewDetail = z.infer<typeof contentReviewDetailSchema>;
+
+/**
+ * PATCH /api/graphs/:graphKey/content-review/:knowledgeId 的输入。
+ *   approve 通过审核（pending → approved；重复操作幂等）；
+ *   return  退回待审核（approved → pending；枚举没有 rejected，退回即回到待办队列）；
+ *   edit    保存教师修订后的正文，保存即视为 approved（简化闭环：无需编辑后再点一次通过）。
+ */
+export const patchKnowledgeContentInputSchema = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("approve") }),
+  z.object({ action: z.literal("return") }),
+  z.object({ action: z.literal("edit"), body_md: z.string().min(1, "正文不能为空").max(50_000, "正文过长") }),
+]);
+export type PatchKnowledgeContentInput = z.infer<typeof patchKnowledgeContentInputSchema>;
+
+// ────────────────────────────────────────────────────────────────
 // 教师工作台：学生详情（里程碑 7）
 // ────────────────────────────────────────────────────────────────
 
