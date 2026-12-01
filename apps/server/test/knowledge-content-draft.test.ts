@@ -37,10 +37,10 @@ describe("knowledge-content-draft.json 种子质量", () => {
     }
   });
 
-  it("source/review_status 组合合法：ai 必须 pending，teacher 必须 approved", () => {
+  it("source/review_status 取值合法（审核状态与来源解耦，ai 定稿后可为 approved）", () => {
     for (const entry of draft.contents) {
-      if (entry.source === "ai") expect(entry.review_status).toBe("pending");
-      if (entry.source === "teacher") expect(entry.review_status).toBe("approved");
+      expect(["ai", "teacher"]).toContain(entry.source);
+      expect(["pending", "approved"]).toContain(entry.review_status);
     }
   });
 

@@ -21,7 +21,7 @@ for (const node of map.nodes) {
   const resp = await authed(`${BASE}/api/students/1/knowledge/${node.id}/content`);
   if (resp.status === 200) {
     const body = await resp.json();
-    if (body.body_md?.length >= 80 && body.source === "ai" && body.review_status === "pending" && typeof body.description === "string") {
+    if (body.body_md?.length >= 80 && body.source === "ai" && body.review_status === "approved" && typeof body.description === "string") {
       withContent++;
     } else {
       missing.push(node.key + "(shape)");
