@@ -197,6 +197,31 @@ export const exploreResultSchema = z.object({
 export type ExploreResult = z.infer<typeof exploreResultSchema>;
 
 // ────────────────────────────────────────────────────────────────
+// 知识点讲解正文（0007 knowledge_content）
+//
+// 与 meta.description 的分工：
+//   description 是地图/面板上一句话摘要，随地图切片下发；
+//   body_md 是完整讲解，内容长、按需懒加载，因此走独立端点。
+// 响应字段保留数据库/接口契约的 snake_case（body_md、review_status），
+// 这是内容资源对外契约定稿时的显式选择，避免客户端再做一次命名翻译。
+// ────────────────────────────────────────────────────────────────
+
+export const knowledgeContentSourceSchema = z.enum(["teacher", "ai"]);
+export type KnowledgeContentSource = z.infer<typeof knowledgeContentSourceSchema>;
+
+export const knowledgeContentReviewStatusSchema = z.enum(["pending", "approved"]);
+export type KnowledgeContentReviewStatus = z.infer<typeof knowledgeContentReviewStatusSchema>;
+
+/** GET /api/students/:id/knowledge/:knowledgeId/content 的响应。 */
+export const knowledgeContentResultSchema = z.object({
+  body_md: z.string().min(1),
+  source: knowledgeContentSourceSchema,
+  review_status: knowledgeContentReviewStatusSchema,
+  description: z.string(),
+});
+export type KnowledgeContentResult = z.infer<typeof knowledgeContentResultSchema>;
+
+// ────────────────────────────────────────────────────────────────
 // 习题/战斗流程（里程碑 4）
 //
 // 题目 content 的结构在本里程碑冻结：

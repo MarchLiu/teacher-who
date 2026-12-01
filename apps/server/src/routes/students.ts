@@ -24,6 +24,9 @@ import { ExploreError, exploreKnowledge, loadStudentMap } from "../exploration/s
 import { checkStudentAccess } from "../auth/access.js";
 
 const studentParamsSchema = z.object({ id: z.coerce.number().int().positive() });
+const knowledgeContentParamsSchema = studentParamsSchema.extend({
+  knowledgeId: z.coerce.number().int().positive(),
+});
 
 /**
  * 解析学生默认图谱。
@@ -65,6 +68,49 @@ export async function studentRoutes(fastify: FastifyInstance): Promise<void> {
         return reply.code(404).send({ error: { code: "GRAPH_NOT_FOUND", message: "系统中还没有知识图谱" } });
       }
       return loadStudentMap(fastify.db, request.params.id, graphId);
+    },
+  );
+
+  // 知识点讲解正文：长文本不随地图切片下发，按需单点懒加载。
+  // 权限与地图一致（学生本人/名下教师/admin）；内容不存在与知识点不存在区分错误码，
+  // 便于客户端判断「还没补写」与「地址错了」。
+  app.get(
+    "/api/students/:id/knowledge/:knowledgeId/content",
+    { schema: { params: knowledgeContentParamsSchema }, preHandler: [fastify.authenticate] },
+    async (request, reply) => {
+      const access = await checkStudentAccess(fastify.db, request.currentUser, request.params.id);
+      if (!access.ok) {
+        return reply.code(access.status).send({ error: { code: access.code, message: access.message } });
+      }
+
+      const row = await fastify.db
+        .selectFrom("knowledge_point as kp")
+        .leftJoin("knowledge_content as kc", "kc.knowledge_id", "kp.id")
+        .select([
+          "kp.id",
+          "kp.meta",
+          "kc.body_md",
+          "kc.source",
+          "kc.review_status",
+        ])
+        .where("kp.id", "=", request.params.knowledgeId)
+        .where("kp.end", "is", null)
+        .executeTakeFirst();
+
+      if (!row) {
+        return reply.code(404).send({ error: { code: "NODE_NOT_FOUND", message: "知识点不存在" } });
+      }
+      if (!row.body_md || !row.source || !row.review_status) {
+        return reply.code(404).send({ error: { code: "CONTENT_NOT_FOUND", message: "该知识点还没有讲解正文" } });
+      }
+
+      const description = typeof row.meta.description === "string" ? row.meta.description : "";
+      return {
+        body_md: row.body_md,
+        source: row.source,
+        review_status: row.review_status,
+        description,
+      };
     },
   );
 

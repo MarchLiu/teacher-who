@@ -27,6 +27,19 @@ export interface KnowledgePointTable {
   updated_at: Generated<Date>;
 }
 
+/** 知识点讲解正文（0007）：一个知识点一份当前生效正文。 */
+export type KnowledgeContentSourceLiteral = "teacher" | "ai";
+export type KnowledgeContentReviewStatusLiteral = "pending" | "approved";
+
+export interface KnowledgeContentTable {
+  knowledge_id: number;
+  body_md: string;
+  source: KnowledgeContentSourceLiteral;
+  review_status: Generated<KnowledgeContentReviewStatusLiteral>;
+  created_at: Generated<Date>;
+  updated_at: Generated<Date>;
+}
+
 export interface KnowledgeEdgeTable {
   graph_id: number;
   src: number;
@@ -136,6 +149,7 @@ export interface StudentAnswerTable {
 export interface Database {
   graph: GraphTable;
   knowledge_point: KnowledgePointTable;
+  knowledge_content: KnowledgeContentTable;
   knowledge_edge: KnowledgeEdgeTable;
   question: QuestionTable;
   question_knowledge: QuestionKnowledgeTable;

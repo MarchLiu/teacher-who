@@ -66,6 +66,7 @@ describe("迁移漂移检查", () => {
       "0004_users.sql",
       "0005_user_disabled.sql",
       "0006_build_level_numeric.sql",
+      "0007_knowledge_content.sql",
     ]);
     expect(files).not.toContain("seed.sql");
   });

@@ -1251,3 +1251,130 @@ button {
 .panel-section {
   max-width: 900px;
 }
+
+/* ── 知识点讲解正文（折叠懒加载）───────────────────────────── */
+.detail-panel__description {
+  margin: 12px 0 4px;
+  color: #b8d4ec;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.knowledge-content {
+  margin: 8px 0 4px;
+}
+
+.knowledge-content__toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 44px; /* 移动端触控目标 ≥ 44px */
+  padding: 8px 12px;
+  border: 1px solid rgb(125 211 252 / 28%);
+  border-radius: 12px;
+  background: rgb(14 165 233 / 8%);
+  color: #9fd8f5;
+  font-size: 14px;
+  text-align: left;
+}
+
+.knowledge-content__chevron {
+  display: inline-block;
+  transition: transform 0.18s ease;
+}
+
+.knowledge-content__chevron.is-open {
+  transform: rotate(90deg);
+}
+
+.knowledge-content__body {
+  position: relative;
+  margin-top: 8px;
+  padding: 4px 2px 0;
+}
+
+.knowledge-content__status {
+  margin: 10px 2px;
+  color: #7488a3;
+  font-size: 13px;
+}
+
+.knowledge-content__status.is-error {
+  color: #fca5a5;
+}
+
+.knowledge-content__ai-badge {
+  display: inline-block;
+  margin: 2px 0 8px;
+  padding: 3px 10px;
+  border: 1px solid rgb(245 183 66 / 55%);
+  border-radius: 999px;
+  background: rgb(245 183 66 / 12%);
+  color: #f5b942;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+}
+
+.knowledge-content__markdown {
+  color: #dcecfa;
+  font-size: 14px;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+
+.knowledge-content__markdown h2 {
+  margin: 14px 0 6px;
+  color: #f8fbff;
+  font-size: 16px;
+}
+
+.knowledge-content__markdown h3 {
+  margin: 12px 0 4px;
+  color: #9fd8f5;
+  font-size: 14px;
+}
+
+.knowledge-content__markdown p,
+.knowledge-content__markdown ul,
+.knowledge-content__markdown ol {
+  margin: 6px 0;
+}
+
+.knowledge-content__markdown ul,
+.knowledge-content__markdown ol {
+  padding-left: 20px;
+}
+
+.knowledge-content__markdown strong {
+  color: #f5d67b;
+}
+
+.knowledge-content__markdown code {
+  padding: 1px 5px;
+  border-radius: 5px;
+  background: rgb(255 255 255 / 8%);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12.5px;
+}
+
+.knowledge-content__markdown table {
+  border-collapse: collapse;
+  margin: 8px 0;
+  font-size: 13px;
+}
+
+.knowledge-content__markdown th,
+.knowledge-content__markdown td {
+  padding: 4px 10px;
+  border: 1px solid rgb(125 211 252 / 22%);
+}
+
+/* 移动端：正文区限制高度内部滚动，避免把整个抽屉顶出屏幕。 */
+@media (max-width: 759px) {
+  .knowledge-content__body {
+    max-height: 42vh;
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+}

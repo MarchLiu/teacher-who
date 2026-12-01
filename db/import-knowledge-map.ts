@@ -17,7 +17,7 @@
  *   （集合/复数/函数/三角……），入度为 0 的点有 44 个之多，
  *   不能全部点亮——那就不是「探索」而是「全图已开」。
  *   设计：显式指定 DEFAULT_START_KEYS 为三条主干线的模块入口
- *     - complex-arithmetic（复数四则运算）：入度 0，专题01 基础计算点，高考送分题位置；
+ *     - complex-concept（复数的概念）：148 节点细化后复数线的根，先入度 0；
  *     - func-domain-range（函数定义域与值域）：入度 0，整个函数/导数主线的根；
  *     - trig-same-angle（同角三角函数基本关系）：入度 0，三角恒等变换的根。
  *   为什么不按「入度 0 + 考频最高」纯算法选？
@@ -55,7 +55,7 @@
  *   RESET_DEMO_PROGRESS=0  跳过 demo 学生进度重置
  *   PRESERVE_POSITIONS=0   忽略已有坐标，全部按算法重算
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Kysely, PostgresDialect } from "kysely";
@@ -63,6 +63,7 @@ import pg from "pg";
 
 // 复用 server 的表类型地图与 bigint 解析约定（单一事实来源）。
 import type { Database } from "../apps/server/src/db/types.js";
+import { loadKnowledgeContentDraft, upsertKnowledgeContents } from "./knowledge-content-lib.js";
 
 pg.types.setTypeParser(20, (val) => (val === null ? null : Number(val)));
 
@@ -112,7 +113,7 @@ const GRAPH_KEY = process.env.GRAPH_KEY ?? "gaokao-math-v1";
  * 三条主干线（复数/集合、函数、三角）的零基础入口，入度必须为 0。
  * 教师审阅后可通过 START_KEYS 环境变量或修改此处调整。
  */
-const DEFAULT_START_KEYS = ["complex-arithmetic", "func-domain-range", "trig-same-angle"];
+const DEFAULT_START_KEYS = ["complex-concept", "func-domain-range", "trig-same-angle"];
 
 const startKeys = (process.env.START_KEYS?.split(",").map((s) => s.trim()).filter(Boolean) ?? DEFAULT_START_KEYS);
 
@@ -209,6 +210,11 @@ async function main(): Promise<void> {
   const here = dirname(fileURLToPath(import.meta.url));
   const draftPath = resolve(process.argv[2] ?? join(here, "../documents/knowledge-map-draft.json"));
   const draft = JSON.parse(readFileSync(draftPath, "utf8")) as Draft;
+
+  // 讲解正文种子与地图种子同目录、同 key 对齐。文件不存在时不阻塞图导入：
+  // 早期开发库可能还没有内容资产；存在时则作为同一批种子一并入库。
+  const contentDraftPath = resolve(process.env.CONTENT_DRAFT ?? join(here, "../documents/knowledge-content-draft.json"));
+  const contentDraft = existsSync(contentDraftPath) ? loadKnowledgeContentDraft(contentDraftPath) : null;
 
   // ── 输入校验（导入器是数据闸门，垃圾进垃圾出在这里拦住）──────
   if (!Array.isArray(draft.nodes) || !Array.isArray(draft.edges)) {
@@ -394,6 +400,11 @@ async function main(): Promise<void> {
         }
       }
 
+      // ── 3.5 讲解正文 upsert（若存在 knowledge-content-draft.json）────
+      // 与节点/边同事务：种子部署要么图结构和讲解一起成功，要么一起失败，
+      // 避免新环境出现「有城市但没有说明书」的半初始化状态。
+      const contentReport = contentDraft ? await upsertKnowledgeContents(trx, contentDraft) : null;
+
       // ── 4. 孤儿报告：库里在、草案里不在的节点与边 ──────────────
       // 审阅场景：不自动删除（可能是教师误删草案行），但必须显式报告。
       const orphanNodes = existingPoints.filter((p) => !nodeKeys.has(p.key) && !p.key.startsWith("kp-"));
@@ -403,10 +414,14 @@ async function main(): Promise<void> {
       // ── 5. demo 学生进度重置 ───────────────────────────────────
       let resetInfo: { startIds: number[]; explorableIds: number[] } | null = null;
       if (RESET_DEMO_PROGRESS) {
+        // 0004 迁移后 student 表已并入 "user"：原 demo-student 由 seed-users 认领为 student1（id 保留）。
+        // 重置对象按 username 匹配 student1/demo-student 两者之一，谁存在重置谁。
         const demo = await trx
-          .selectFrom("student")
+          .selectFrom("user")
           .select(["id"])
-          .where("key", "=", "demo-student")
+          .where("username", "in", ["student1", "demo-student"])
+          .where("role", "=", "student")
+          .orderBy("id", "asc")
           .executeTakeFirst();
 
         if (demo) {
@@ -452,6 +467,7 @@ async function main(): Promise<void> {
         edgesUpdated,
         orphanNodeKeys: orphanNodes.map((p) => p.key),
         orphanEdgeCount: orphanEdges.length,
+        contentReport,
         resetInfo,
       };
     });
@@ -467,6 +483,14 @@ async function main(): Promise<void> {
     console.log(`图谱：${GRAPH_KEY}（id=${report.graphId}，version=${report.graphVersion}）`);
     console.log(`节点：新增 ${report.nodesInserted}，更新 ${report.nodesUpdated}，合计 ${report.nodesInserted + report.nodesUpdated} / 草案 ${draft.nodes.length}`);
     console.log(`边：  新增 ${report.edgesInserted}，更新 ${report.edgesUpdated}，合计 ${report.edgesInserted + report.edgesUpdated} / 草案 ${draft.edges.length}`);
+    if (report.contentReport) {
+      console.log(`正文：入库/更新 ${report.contentReport.upserted} / 种子 ${contentDraft?.contents.length ?? 0}`);
+      if (report.contentReport.unmatchedKeys.length > 0) {
+        console.warn(`⚠️  正文种子有 ${report.contentReport.unmatchedKeys.length} 个 key 未匹配知识点：${report.contentReport.unmatchedKeys.join(", ")}`);
+      }
+    } else {
+      console.log("正文：未发现 knowledge-content-draft.json，跳过");
+    }
     console.log(`起始节点（explored）：${effectiveStartKeys.join(", ")}`);
     if (report.resetInfo) {
       console.log(`demo 学生进度已重置：${report.resetInfo.startIds.length} 个 explored，${report.resetInfo.explorableIds.length} 个 explorable`);

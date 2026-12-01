@@ -11,11 +11,101 @@
  *   面板（React）是「用户意图 → 领域动作 → 表现反馈」的编排者，
  *   这正是分层约定里 UI 层的本职。
  */
+import { useEffect, useRef, useState } from "react";
+import { marked } from "marked";
+import { knowledgeContentResultSchema, type KnowledgeContentResult } from "@teacher/shared";
 import { gameBridge } from "../bridge";
+import { apiFetch } from "../lib/api";
 import { useMapStore } from "./store";
 
 function displayName(metaName: unknown, fallback: string): string {
   return typeof metaName === "string" && metaName.length > 0 ? metaName : fallback;
+}
+
+/** 讲解正文的加载状态机：折叠未加载 → 展开即懒加载一次。 */
+type ContentState =
+  | { kind: "idle" }
+  | { kind: "loading" }
+  | { kind: "loaded"; content: KnowledgeContentResult; html: string }
+  | { kind: "error"; message: string };
+
+/**
+ * 知识点讲解正文折叠区。
+ *
+ * 设计决策：
+ *   - 懒加载：正文是长文本，只有用户显式展开才发请求（知识点会话内缓存）；
+ *   - markdown 用 marked 渲染后 innerHTML 注入——内容是受控种子资产（教师/AI 撰写入库），
+ *     非用户输入，XSS 面可控；若未来开放用户投稿需加 DOMPurify；
+ *   - AI 补写且未审核的内容挂「AI 补充·待教师审核」角标， provenance 对学生透明。
+ */
+function KnowledgeContentSection({ studentId, knowledgeId }: { studentId: number; knowledgeId: number }) {
+  const [expanded, setExpanded] = useState(false);
+  const [state, setState] = useState<ContentState>({ kind: "idle" });
+  // 防止竞态：展开-收起-换节点后旧响应落地覆盖新节点内容。
+  const requestSeq = useRef(0);
+
+  useEffect(() => {
+    // 换节点时重置折叠区：内容跟着知识点走，不串台。
+    setExpanded(false);
+    setState({ kind: "idle" });
+  }, [knowledgeId]);
+
+  useEffect(() => {
+    if (!expanded || state.kind !== "idle") return;
+    const seq = ++requestSeq.current;
+    setState({ kind: "loading" });
+    void (async () => {
+      const result = await apiFetch<unknown>(`/api/students/${studentId}/knowledge/${knowledgeId}/content`);
+      if (seq !== requestSeq.current) return;
+      if (!result.ok || result.data === null) {
+        setState({ kind: "error", message: result.message ?? "讲解正文加载失败" });
+        return;
+      }
+      const parsed = knowledgeContentResultSchema.safeParse(result.data);
+      if (!parsed.success) {
+        setState({ kind: "error", message: "内容格式异常" });
+        return;
+      }
+      const html = (await marked.parse(parsed.data.body_md, { async: true })) as string;
+      setState({ kind: "loaded", content: parsed.data, html });
+    })();
+  }, [expanded, state.kind, studentId, knowledgeId]);
+
+  return (
+    <section className="knowledge-content" aria-label="知识点讲解">
+      <button
+        type="button"
+        className="knowledge-content__toggle"
+        aria-expanded={expanded}
+        onClick={() => setExpanded((v) => !v)}
+      >
+        <span className={`knowledge-content__chevron${expanded ? " is-open" : ""}`} aria-hidden>
+          ▸
+        </span>
+        {expanded ? "收起详细讲解" : "展开查看详细讲解"}
+      </button>
+      {expanded && (
+        <div className="knowledge-content__body">
+          {state.kind === "loading" && <p className="knowledge-content__status">讲解加载中…</p>}
+          {state.kind === "error" && <p className="knowledge-content__status is-error">{state.message}</p>}
+          {state.kind === "loaded" && (
+            <>
+              {state.content.source === "ai" && state.content.review_status === "pending" && (
+                <span className="knowledge-content__ai-badge" role="note">
+                  AI 补充 · 待教师审核
+                </span>
+              )}
+              <div
+                className="knowledge-content__markdown"
+                // 内容是受控种子资产（非用户输入），见组件头注释。
+                dangerouslySetInnerHTML={{ __html: state.html }}
+              />
+            </>
+          )}
+        </div>
+      )}
+    </section>
+  );
 }
 
 /** 状态的中文展示名。迷雾中的节点不给任何信息（连名字都是「？」）。 */
@@ -39,6 +129,7 @@ export function NodeDetailPanel() {
   const clearExploreError = useMapStore((state) => state.clearExploreError);
   const startBattle = useMapStore((state) => state.startBattle);
   const openWrongBookForKnowledge = useMapStore((state) => state.openWrongBookForKnowledge);
+  const studentId = useMapStore((state) => state.studentId);
   // 本知识点的错题数（局部错题本徽标）——全局错题本在首载时已拉取，
   // 这里只做纯前端计数，不为每个节点详情发请求。
   const wrongEntries = useMapStore((state) => state.wrongBook.entries);
@@ -104,7 +195,12 @@ export function NodeDetailPanel() {
       {isFog ? (
         <p className="detail-panel__fog-hint">迷雾笼罩的区域。点亮相邻的知识点后，这里才会显现。</p>
       ) : (
-        <dl className="detail-list">
+        <>
+          {typeof node.meta.description === "string" && node.meta.description.length > 0 && (
+            <p className="detail-panel__description">{node.meta.description}</p>
+          )}
+          <KnowledgeContentSection studentId={studentId} knowledgeId={selectedId} />
+          <dl className="detail-list">
           <div>
             <dt>业务 key</dt>
             <dd>{node.key}</dd>
@@ -143,7 +239,8 @@ export function NodeDetailPanel() {
               <dd>{new Date(node.exploredAt).toLocaleString("zh-CN")}</dd>
             </div>
           )}
-        </dl>
+          </dl>
+        </>
       )}
 
       {canExplore && (

@@ -1,0 +1,402 @@
+{
+  "schemaVersion": 1,
+  "note": "80→148 细化映射（agent 推断）：未删除旧 key；左侧为保留的主干/综合节点，右侧为新增细节节点。用于内容粒度重排与教师审阅。",
+  "mapping": {
+    "set-operations": [
+      {
+        "key": "set-intersection",
+        "name": "交集运算"
+      },
+      {
+        "key": "set-union",
+        "name": "并集运算"
+      },
+      {
+        "key": "set-relation-subset",
+        "name": "集合间的基本关系"
+      }
+    ],
+    "complex-arithmetic": [
+      {
+        "key": "complex-concept",
+        "name": "复数的概念"
+      },
+      {
+        "key": "complex-conjugate",
+        "name": "共轭复数"
+      },
+      {
+        "key": "complex-geometry",
+        "name": "复数的几何意义"
+      },
+      {
+        "key": "complex-modulus",
+        "name": "复数的模"
+      }
+    ],
+    "vector-basic-theorem": [
+      {
+        "key": "vector-coordinate-ops",
+        "name": "平面向量的坐标运算"
+      }
+    ],
+    "vector-dot-product": [
+      {
+        "key": "vector-angle",
+        "name": "平面向量的夹角问题"
+      },
+      {
+        "key": "vector-extremum",
+        "name": "平面向量的最值问题"
+      }
+    ],
+    "trig-period": [
+      {
+        "key": "trig-monotonicity",
+        "name": "三角函数的单调性"
+      },
+      {
+        "key": "trig-parity",
+        "name": "三角函数的奇偶性"
+      },
+      {
+        "key": "trig-symmetry",
+        "name": "三角函数的对称性"
+      },
+      {
+        "key": "trig-zero",
+        "name": "三角函数的零点问题"
+      },
+      {
+        "key": "trig-property-synthesis",
+        "name": "三角函数性质综合"
+      }
+    ],
+    "trig-extremum": [
+      {
+        "key": "trig-monotonicity",
+        "name": "三角函数的单调性"
+      },
+      {
+        "key": "trig-symmetry",
+        "name": "三角函数的对称性"
+      },
+      {
+        "key": "trig-zero",
+        "name": "三角函数的零点问题"
+      },
+      {
+        "key": "trig-property-synthesis",
+        "name": "三角函数性质综合"
+      }
+    ],
+    "trig-same-angle": [
+      {
+        "key": "trig-induction-formula",
+        "name": "诱导公式"
+      }
+    ],
+    "sine-rule": [
+      {
+        "key": "triangle-perimeter",
+        "name": "三角形周长问题"
+      },
+      {
+        "key": "triangle-applied",
+        "name": "解三角形的实际应用"
+      }
+    ],
+    "cosine-rule": [
+      {
+        "key": "triangle-perimeter",
+        "name": "三角形周长问题"
+      }
+    ],
+    "seq-summation": [
+      {
+        "key": "seq-summation-split",
+        "name": "裂项相消法求和"
+      },
+      {
+        "key": "seq-summation-shift",
+        "name": "错位相减法求和"
+      },
+      {
+        "key": "seq-summation-group",
+        "name": "分组求和法"
+      },
+      {
+        "key": "seq-summation-abs",
+        "name": "含绝对值的数列求和"
+      }
+    ],
+    "arith-seq-def": [
+      {
+        "key": "arith-seq-properties",
+        "name": "等差数列性质的应用"
+      },
+      {
+        "key": "seq-proof",
+        "name": "等差等比数列的证明"
+      }
+    ],
+    "geom-seq-def": [
+      {
+        "key": "geom-seq-properties",
+        "name": "等比数列性质的应用"
+      },
+      {
+        "key": "seq-proof",
+        "name": "等差等比数列的证明"
+      }
+    ],
+    "seq-sn-an": [
+      {
+        "key": "seq-recurrence",
+        "name": "由递推公式求数列通项"
+      }
+    ],
+    "circle-equation": [
+      {
+        "key": "line-circle-position",
+        "name": "直线与圆的位置关系"
+      },
+      {
+        "key": "circle-tangent",
+        "name": "圆的切线问题"
+      },
+      {
+        "key": "circle-symmetry-extremum",
+        "name": "圆的对称与最值问题"
+      }
+    ],
+    "circle-chord-length": [
+      {
+        "key": "line-circle-position",
+        "name": "直线与圆的位置关系"
+      },
+      {
+        "key": "circle-tangent",
+        "name": "圆的切线问题"
+      },
+      {
+        "key": "circle-symmetry-extremum",
+        "name": "圆的对称与最值问题"
+      }
+    ],
+    "point-line-distance": [
+      {
+        "key": "line-angle-distance",
+        "name": "直线夹角与两点距离"
+      }
+    ],
+    "ineq-quadratic": [
+      {
+        "key": "ineq-fractional",
+        "name": "分式不等式"
+      }
+    ],
+    "ineq-proof": [
+      {
+        "key": "ineq-properties",
+        "name": "不等式的性质"
+      }
+    ],
+    "func-domain-range": [
+      {
+        "key": "func-evaluation",
+        "name": "函数求值"
+      },
+      {
+        "key": "func-analytic-expr",
+        "name": "函数解析式求法"
+      }
+    ],
+    "func-piecewise": [
+      {
+        "key": "func-evaluation",
+        "name": "函数求值"
+      }
+    ],
+    "func-monotonicity": [
+      {
+        "key": "func-periodicity",
+        "name": "函数的周期性"
+      },
+      {
+        "key": "func-symmetry",
+        "name": "函数的对称性"
+      },
+      {
+        "key": "abstract-function",
+        "name": "抽象函数及其性质"
+      }
+    ],
+    "func-even": [
+      {
+        "key": "func-periodicity",
+        "name": "函数的周期性"
+      },
+      {
+        "key": "func-symmetry",
+        "name": "函数的对称性"
+      },
+      {
+        "key": "abstract-function",
+        "name": "抽象函数及其性质"
+      }
+    ],
+    "func-zero": [
+      {
+        "key": "trig-zero",
+        "name": "三角函数的零点问题"
+      },
+      {
+        "key": "deriv-zero-application",
+        "name": "利用导数研究函数零点与方程根"
+      }
+    ],
+    "deriv-monotonicity": [
+      {
+        "key": "deriv-zero-application",
+        "name": "利用导数研究函数零点与方程根"
+      }
+    ],
+    "deriv-ineq-proof": [
+      {
+        "key": "deriv-zero-application",
+        "name": "利用导数研究函数零点与方程根"
+      },
+      {
+        "key": "deriv-seq-prob-synthesis",
+        "name": "导数与数列、概率的综合"
+      }
+    ],
+    "ellipse-standard": [
+      {
+        "key": "ellipse-focus-triangle",
+        "name": "椭圆的焦点三角形"
+      }
+    ],
+    "hyperbola-standard": [
+      {
+        "key": "hyperbola-properties",
+        "name": "双曲线的基本量计算"
+      },
+      {
+        "key": "hyperbola-asymptote",
+        "name": "双曲线的渐近线"
+      }
+    ],
+    "parabola-def": [
+      {
+        "key": "parabola-focal-chord",
+        "name": "抛物线的焦点弦"
+      }
+    ],
+    "parabola-focus-directrix": [
+      {
+        "key": "parabola-focal-chord",
+        "name": "抛物线的焦点弦"
+      }
+    ],
+    "line-conic-intersect": [
+      {
+        "key": "conic-slope-area",
+        "name": "圆锥曲线的斜率与面积问题"
+      },
+      {
+        "key": "conic-fixed-value",
+        "name": "圆锥曲线定点定值定直线问题"
+      },
+      {
+        "key": "conic-proof",
+        "name": "圆锥曲线的证明问题"
+      }
+    ],
+    "permutation": [
+      {
+        "key": "permutation-restricted",
+        "name": "有限制条件的排列问题"
+      }
+    ],
+    "combination": [
+      {
+        "key": "permutation-restricted",
+        "name": "有限制条件的排列问题"
+      }
+    ],
+    "binomial-theorem": [
+      {
+        "key": "binomial-coefficient-sum",
+        "name": "二项式系数与项的系数"
+      }
+    ],
+    "conditional-probability": [
+      {
+        "key": "total-probability",
+        "name": "全概率公式"
+      }
+    ],
+    "independent-events": [
+      {
+        "key": "total-probability",
+        "name": "全概率公式"
+      }
+    ],
+    "independent-repeated-trials": [
+      {
+        "key": "normal-distribution",
+        "name": "正态分布"
+      },
+      {
+        "key": "prob-synthesis",
+        "name": "概率与其他知识的综合"
+      }
+    ],
+    "math-expectation": [
+      {
+        "key": "normal-distribution",
+        "name": "正态分布"
+      },
+      {
+        "key": "prob-synthesis",
+        "name": "概率与其他知识的综合"
+      }
+    ],
+    "mean-statistics": [
+      {
+        "key": "stat-chart",
+        "name": "统计图表及其应用"
+      },
+      {
+        "key": "random-sampling",
+        "name": "随机抽样"
+      }
+    ],
+    "correlation-regression": [
+      {
+        "key": "stat-chart",
+        "name": "统计图表及其应用"
+      }
+    ],
+    "pyramid-volume": [
+      {
+        "key": "solid-volume",
+        "name": "空间几何体的体积"
+      }
+    ],
+    "line-plane-parallel": [
+      {
+        "key": "point-line-plane-relation",
+        "name": "点线面位置关系的判断"
+      }
+    ],
+    "line-plane-perp": [
+      {
+        "key": "point-line-plane-relation",
+        "name": "点线面位置关系的判断"
+      }
+    ]
+  }
+}

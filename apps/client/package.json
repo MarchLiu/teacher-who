@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@teacher/shared": "workspace:*",
+    "marked": "^18.3.0",
     "phaser": "^4.0.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
