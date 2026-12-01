@@ -76,6 +76,17 @@ describe("apiFetch 统一 API 助手", () => {
     expect(result.ok).toBe(false);
     expect(result.status).toBe(0);
     expect(result.message).toBe("网络连接失败");
+    expect(result.pgCode).toBeNull();
+  });
+
+  it("5xx 响应提取顶层 pgCode（PG SQLSTATE）", async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(
+      jsonResponse({ statusCode: 500, code: "22P02", error: "Internal Server Error", message: "invalid input", pgCode: "22P02" }, 500),
+    );
+    const result = await apiFetch("/api/students/1/answer", { method: "POST", body: {} });
+    expect(result.ok).toBe(false);
+    expect(result.status).toBe(500);
+    expect(result.pgCode).toBe("22P02");
   });
 
   it("auth-store 独立实例不受 apiFetch 影响（全局 store 是唯一身份真源）", async () => {

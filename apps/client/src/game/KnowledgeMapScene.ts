@@ -190,6 +190,12 @@ export class KnowledgeMapScene extends Phaser.Scene {
       ) {
         this.renderGraph(state.nodes, state.edges);
       }
+      // 相机聚焦请求（里程碑 9：深链定位/战斗收官回归）。
+      // nonce 是单调递增的计数器——同一节点连续聚焦也能区分；
+      // 只在 nonce 变化时响应，绝不干扰学生手动平移缩放。
+      if (state.focusRequest !== null && state.focusRequest !== previous.focusRequest) {
+        this.centerCameraOnNode(state.focusRequest.nodeId);
+      }
     });
 
     // 订阅动画事件：探索成功 → 点亮 tween + 粒子。
@@ -543,7 +549,11 @@ export class KnowledgeMapScene extends Phaser.Scene {
       // 名称：迷雾中的节点不显示名字（「未知区域」），其余显示。
       // 点亮节点追加建设星级（★×buildLevel）——星标即建设度的可读表达。
       const stars = isLit(node.state) && node.buildLevel > 0 ? " " + "★".repeat(Math.min(5, Math.floor(node.buildLevel))) : "";
-      const labelText = node.state === "unexplored" ? "？" : nodeDisplayName(node) + stars;
+      // 成就计数（里程碑 9）：点亮节点练过题时追加「做对/练习」徽记（如 ·7/12）。
+      // 只计直接关联题（question_knowledge 直连），间接传播不计——口径见服务端聚合注释。
+      const achievement =
+        isLit(node.state) && node.practiceTotal > 0 ? ` ·${node.practiceCorrect}/${node.practiceTotal}` : "";
+      const labelText = node.state === "unexplored" ? "？" : nodeDisplayName(node) + stars + achievement;
       // 可读性三件套（「文字小、放大模糊」问题的正面修复）：
       //   1. fontSize 16→20 世界单位：默认视野下的有效屏幕字号明显增大；
       //   2. stroke 深色描边（halo）：浅色文字在深底/亮边上保持辨识度，
@@ -627,6 +637,29 @@ export class KnowledgeMapScene extends Phaser.Scene {
     const zoomY = viewportHeight / boundsHeight;
     camera.zoom = Phaser.Math.Clamp(Math.min(zoomX, zoomY), cameraMinZoom(), cameraMaxZoom());
     camera.centerOn((minX + maxX) / 2, (minY + maxY) / 2);
+    this.hasCenteredOnce = true;
+  }
+
+  /**
+   * 相机聚焦到指定节点（里程碑 9）：把节点平移到屏幕中央。
+   * 只动中心点、不动缩放——学生自己调好的视野倍率是其操作财产；
+   * clampCameraToWorld 每帧会把越界中心钳回世界内，无需在此特判。
+   * 带一段短 tween 平滑移动，比瞬移更符合「地图导航」的空间认知。
+   */
+  private centerCameraOnNode(nodeId: number): void {
+    const visual = this.visualById.get(nodeId);
+    if (!visual) return;
+    const camera = this.cameras.main;
+    // 目标 scroll：centerOn(x,y) 的解析式（zoom 不变时 scroll = center - 视口/2）。
+    const targetScrollX = visual.x - camera.width / 2;
+    const targetScrollY = visual.y - camera.height / 2;
+    this.tweens.add({
+      targets: camera,
+      scrollX: targetScrollX,
+      scrollY: targetScrollY,
+      duration: 450,
+      ease: "Cubic.easeInOut",
+    });
     this.hasCenteredOnce = true;
   }
 

@@ -160,6 +160,16 @@ export const studentMapNodeSchema = z.object({
   state: explorationStateSchema,
   exploredAt: z.string().datetime({ offset: true }).nullable(),
   buildLevel: z.number().min(0).max(5),
+  /**
+   * 成就计数（里程碑 9）：与该知识点「直接相关」（question_knowledge 直连，
+   * 不含间接相关度）的题目中——
+   *   practiceTotal   学生练习过（至少作答一次，无论对错）的去重题数；
+   *   practiceCorrect 其中「最近一次作答为对」的去重题数（用户裁决口径：
+   *                   先对后错不计入，先错后对计入，DISTINCT ON 取每题最新一条）。
+   * 展示格式「做对/练习」（如 7/12）。分子分母同口径去重（按题目计）。
+   */
+  practiceCorrect: z.number().int().min(0),
+  practiceTotal: z.number().int().min(0),
 });
 export type StudentMapNode = z.infer<typeof studentMapNodeSchema>;
 
@@ -645,6 +655,42 @@ export const adminStatsSchema = z.object({
   edgeCount: z.number().int().min(0),
 });
 export type AdminStats = z.infer<typeof adminStatsSchema>;
+
+// ────────────────────────────────────────────────────────────────
+// RESTful 深链资源端点（里程碑 9：/knowledge/:key 与 /questions/:id）
+//
+// 深链两季语义：
+//   - 后端资源端点只暴露「公开轮廓」——习题答案/解析绝不出现在 GET 响应里
+//     （与出题列表同一纪律：答案只能随判分结果揭晓）；
+//   - 客户端路由按业务 key/ id 寻址，浏览器地址栏可直接分享/收藏。
+// ────────────────────────────────────────────────────────────────
+
+/** GET /api/knowledge/:key 的响应：知识点公开轮廓 + 访问者（学生）的探索状态。 */
+export const knowledgeDetailSchema = z.object({
+  id: z.number().int().positive(),
+  key: z.string(),
+  name: z.string(),
+  /** 访问学生的探索状态；教师/管理员视角恒为 null（他们不持有个人地图进度）。 */
+  state: explorationStateSchema.nullable(),
+  buildLevel: z.number().min(0).max(5).nullable(),
+});
+export type KnowledgeDetail = z.infer<typeof knowledgeDetailSchema>;
+
+/** GET /api/questions/:id 的响应：习题公开轮廓（无答案）+ 直接关联知识点列表。 */
+export const questionDetailSchema = z.object({
+  questionId: z.number().int().positive(),
+  key: z.string(),
+  content: publicQuestionContentSchema,
+  /** 直接关联的知识点（question_knowledge，weight 降序）——深链进入战斗时按此选语境。 */
+  knowledgeLinks: z.array(
+    z.object({
+      knowledgeId: z.number().int().positive(),
+      knowledgeKey: z.string(),
+      weight: weightSchema,
+    }),
+  ),
+});
+export type QuestionDetail = z.infer<typeof questionDetailSchema>;
 
 // 游戏层 ↔ UI 层事件契约（见 game-events.ts 顶部说明）。
 export * from "./game-events.js";

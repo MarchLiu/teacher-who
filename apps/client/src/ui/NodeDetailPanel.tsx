@@ -120,6 +120,23 @@ export function NodeDetailPanel() {
               <span className="detail-panel__tbc">（答对习题推进，收益按相关度缩放）</span>
             </dd>
           </div>
+          <div>
+            <dt>成就</dt>
+            <dd>
+              {node.practiceTotal > 0 ? (
+                <>
+                  <strong className="detail-panel__achievement">
+                    {node.practiceCorrect}/{node.practiceTotal}
+                  </strong>
+                  <span className="detail-panel__tbc">（做对/练习 · 仅计直接关联题，做对按最近一次作答判定）</span>
+                </>
+              ) : (
+                <>
+                  — <span className="detail-panel__tbc">（还没有练过本知识点的习题）</span>
+                </>
+              )}
+            </dd>
+          </div>
           {node.exploredAt && (
             <div>
               <dt>点亮于</dt>
@@ -140,7 +157,7 @@ export function NodeDetailPanel() {
             ⚔️ 开始战斗（做习题）
           </button>
           <p className="detail-panel__hint">
-            做习题相当于采集/战斗：答对推进建设度（答对 +1，上限 5 级，待确认），答错录入错题本。
+            做习题相当于采集/战斗：答对推进建设度（收益按相关度缩放，上限 5 级），答错录入错题本。练完一轮即回到本地图节点。
           </p>
         </>
       )}

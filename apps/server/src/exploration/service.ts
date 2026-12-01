@@ -21,6 +21,7 @@
  * 半完成状态（点亮了但邻居没解锁）对学生就是 bug。
  */
 import type { Kysely } from "kysely";
+import { sql } from "kysely";
 import type { Database, ExplorationStateLiteral } from "../db/types.js";
 import type { StudentMap, StudentMapNode, ExploreResult } from "@teacher/shared";
 
@@ -58,7 +59,7 @@ export async function loadStudentMap(
   studentId: number,
   graphId: number,
 ): Promise<StudentMap> {
-  const [allPoints, edges, explorations, graph] = await Promise.all([
+  const [allPoints, edges, explorations, graph, practiceRows] = await Promise.all([
     db.selectFrom("knowledge_point").selectAll().where("end", "is", null).execute(),
     db
       .selectFrom("knowledge_edge")
@@ -72,6 +73,46 @@ export async function loadStudentMap(
       .where("student_id", "=", studentId)
       .execute(),
     db.selectFrom("graph").select("key").where("id", "=", graphId).executeTakeFirstOrThrow(),
+    // 成就计数（里程碑 9）：按「question_knowledge 直接关联的知识点」分组聚合。
+    //   - 直接相关 = question_knowledge 表中直连该知识点的题，不含间接相关度
+    //     （物化表 question_knowledge_relevance 不参与——委托书的明确口径）；
+    //   - 练习数 = 该学生在该知识点语境下作答过（student_answer.knowledge_id 命中）
+    //     且与该知识点直接关联的去重题数；
+    //   - 做对数 = 「最近一次作答为对」的去重题数（用户裁决口径，非「曾答对」）：
+    //     每题按 (answered_at, id) 取最新一条作答，该条 correct 才计入。
+    //     实现：PostgreSQL DISTINCT ON 取每题最新作答后再聚合，
+    //     参数化走 Kysely 绑定（studentId），无字符串拼接。
+    // 注意作答语境过滤：同一题在不同知识点语境下的作答各计各的——
+    // student_answer.knowledge_id 必须等于该知识点本身，否则「在别的知识点
+    // 战斗里遇到的间接题」会虚增本知识点的练习数。
+    db
+      .selectFrom("question_knowledge as qk")
+      .innerJoin(
+        (qb) =>
+          qb
+            .selectFrom("student_answer as sa")
+            .select(["sa.question_id", "sa.knowledge_id", "sa.correct"])
+            .distinctOn(["sa.question_id", "sa.knowledge_id"])
+            .where("sa.student_id", "=", studentId)
+            .orderBy("sa.question_id")
+            .orderBy("sa.knowledge_id")
+            .orderBy("sa.answered_at", "desc")
+            .orderBy("sa.id", "desc")
+            .as("latest_answer"),
+        (join) =>
+          join
+            .onRef("latest_answer.question_id", "=", "qk.question_id")
+            .onRef("latest_answer.knowledge_id", "=", "qk.knowledge_id"),
+      )
+      .select([
+        "qk.knowledge_id as knowledgeId",
+        sql<number>`count(distinct latest_answer.question_id)`.as("practiceTotal"),
+        sql<number>`count(distinct latest_answer.question_id) filter (where latest_answer.correct)`.as(
+          "practiceCorrect",
+        ),
+      ])
+      .groupBy("qk.knowledge_id")
+      .execute(),
   ]);
 
   const memberIds = new Set<number>();
@@ -85,9 +126,11 @@ export async function loadStudentMap(
   const points = allPoints.filter((point) => memberIds.has(point.id));
 
   const stateByKnowledge = new Map<number, ExplorationRow>(explorations.map((r) => [r.knowledge_id, r]));
+  const practiceByKnowledge = new Map(practiceRows.map((r) => [r.knowledgeId, r]));
 
   const nodes: StudentMapNode[] = points.map((point) => {
     const exploration = stateByKnowledge.get(point.id);
+    const practice = practiceByKnowledge.get(point.id);
     return {
       id: point.id,
       key: point.key,
@@ -95,6 +138,8 @@ export async function loadStudentMap(
       state: exploration?.state ?? "unexplored",
       exploredAt: exploration?.explored_at?.toISOString() ?? null,
       buildLevel: Number(exploration?.build_level ?? 0),
+      practiceCorrect: Number(practice?.practiceCorrect ?? 0),
+      practiceTotal: Number(practice?.practiceTotal ?? 0),
     };
   });
 
@@ -250,6 +295,9 @@ export async function exploreKnowledge(
         state: "explored",
         exploredAt: (exploredRow.explored_at ?? new Date()).toISOString(),
         buildLevel: Number(exploredRow.build_level),
+        // 刚点亮的节点尚无作答事实属正常情形；成就计数以下次拉地图时的聚合为准。
+        practiceCorrect: 0,
+        practiceTotal: 0,
       },
       newlyExplorableIds,
     };

@@ -112,18 +112,33 @@ export interface StudentMapState {
   error: string | null;
   battle: BattleState;
   wrongBook: WrongBookState;
+  /**
+   * 相机聚焦请求（里程碑 9）：{ nodeId, nonce }。
+   * nonce 单调递增——同一节点连续两次聚焦也能被订阅者区分。
+   * Phaser 场景订阅 nonce 变化后把节点平移到屏幕中央（不改缩放）。
+   * 用 store 字段而不是事件桥：聚焦是「应用状态驱动的导航意图」，
+   * 且深链/战斗收尾都可能发生在没有 React 组件在场的路径上。
+   */
+  focusRequest: { nodeId: number; nonce: number } | null;
   loadMap: () => Promise<void>;
   selectNode: (id: number | null) => void;
   clearSelection: () => void;
+  /** 请求相机聚焦到指定节点（深链定位、战斗收尾回归）。 */
+  requestFocus: (nodeId: number) => void;
   exploreNode: (id: number) => Promise<boolean>;
   clearExploreError: () => void;
   startBattle: (knowledgeId: number) => Promise<boolean>;
+  /** 深链直开战斗：以服务端下发的完整出题列表发起，但跳过拉题请求（里程碑 9）。 */
+  startBattleWithQuestions: (knowledgeId: number, questions: BattleQuestion[], mode?: "battle" | "review") => boolean;
   submitBattleAnswer: (answer: string) => Promise<AnswerResult | null>;
-  nextBattleQuestion: () => void;
+  /** 下一题；练完一轮（末题）即结束战斗并回归地图节点。返回 true 表示本轮已收官。 */
+  nextBattleQuestion: () => boolean;
   /** 网络错误后的「重试」：重发暂存的 pendingAnswer（无暂存时仅恢复 answering 态）。 */
   retryPendingAnswer: () => Promise<AnswerResult | null>;
   /** 跳过当前题：标记 skipped 并推进——业务拒绝自动调用，学生也可手动触发。 */
   skipBattleQuestion: () => void;
+  /** 一轮练习收官：结束战斗、选中并聚焦当前知识点（里程碑 9）。 */
+  finishBattleRound: () => void;
   closeBattle: () => void;
   loadWrongBook: () => Promise<void>;
   openWrongBook: () => void;
@@ -175,6 +190,7 @@ const initialState = {
   exploreError: null as string | null,
   status: "idle" as MapLoadStatus,
   error: null as string | null,
+  focusRequest: null as { nodeId: number; nonce: number } | null,
   battle: { ...initialBattle },
   wrongBook: { ...initialWrongBook },
 };
@@ -281,6 +297,11 @@ export function createMapStore() {
       if (get().selectedId !== null) set({ selectedId: null });
     },
 
+    requestFocus(nodeId) {
+      const previous = get().focusRequest;
+      set({ focusRequest: { nodeId, nonce: (previous?.nonce ?? 0) + 1 } });
+    },
+
     async exploreNode(id) {
       const state = get();
       // 并发双击防护：探索中的节点不允许再次发起。
@@ -377,6 +398,27 @@ export function createMapStore() {
     },
 
     /**
+     * 深链直开战斗（里程碑 9：/questions/:id 进入指定习题）。
+     * 与 startBattle 的差异：题目列表由调用方（深链编排）直接供给——
+     * 深链目标是一道指定习题，不是「该知识点的整场出题」，
+     * 因此跳过拉题请求，直接以单题会话进入 answering。
+     */
+    startBattleWithQuestions(knowledgeId, questions, mode = "battle") {
+      if (get().battle.phase !== "idle") return false;
+      if (questions.length === 0) return false;
+      set({
+        battle: {
+          ...initialBattle,
+          mode,
+          knowledgeId,
+          phase: "answering",
+          questions,
+        },
+      });
+      return true;
+    },
+
+    /**
      * 提交答案：判分在服务端，响应带正误+解析+建设度。
      * 答对时同步更新地图节点的 buildLevel/state——这是「战斗推进建设」
      * 在客户端的唯一状态写入点（视觉升级由 Phaser 订阅 store 自然重绘）。
@@ -424,12 +466,17 @@ export function createMapStore() {
           }
           // 网络错误/5xx/超时（status 0 = 网络连接失败）：保留当前题与答案，
           // 进入可恢复错误态——学生可选择重试/跳过/结束（BattleOverlay 三选项）。
+          // 带 pgCode 的 5xx 是数据库确定性报错（PG SQLSTATE），与「请求根本没送达」
+          // 的网络异常不同：仍允许学生跳过/结束，但文案必须明确「重试可能无效」。
+          const pgDeterministicError = response.status >= 500 && response.pgCode !== null;
           set({
             battle: {
               ...get().battle,
               phase: "error",
               errorKind: "recoverable",
-              error: response.message ?? "网络异常，提交未完成",
+              error: pgDeterministicError
+                ? `系统错误（${response.pgCode}），重试可能无效`
+                : response.message ?? "网络异常，提交未完成",
               pendingAnswer: answer,
             },
           });
@@ -523,12 +570,48 @@ export function createMapStore() {
       }
     },
 
-    /** 下一题：到末尾则循环回第一题（练熟为止，是否「通关即止」待确认）。 */
+    /**
+     * 下一题（里程碑 9 改：一轮练完即收官，不再循环重置）。
+     *
+     * 规则：
+     *   - battle 模式（多题练习）：到达末题后「完成本轮」结束战斗——
+     *     关闭覆盖层、选中当前知识点并请求相机聚焦，学生回到地图上
+     *     「正在修炼的那个城市」。旧行为是取模循环回第一题，练满 10 道
+     *     后「回到最初」，轮次边界完全丢失；
+     *   - review 模式（单题错题重练）：保持循环语义——「再试一次」依赖
+     *     取模回到唯一的题目；重练的正确出口本来就是「返回错题本」按钮。
+     * 返回 true 表示本轮已收官（调用方/UI 可据此区分「推进」与「结束」）。
+     */
     nextBattleQuestion() {
       const { battle } = get();
-      if (battle.phase !== "feedback") return;
+      if (battle.phase !== "feedback") return false;
+      const isLast = battle.currentIndex + 1 >= battle.questions.length;
+      if (isLast && battle.mode === "battle") {
+        get().finishBattleRound();
+        return true;
+      }
       const nextIndex = (battle.currentIndex + 1) % Math.max(1, battle.questions.length);
       set({ battle: { ...battle, phase: "answering", currentIndex: nextIndex, lastResult: null } });
+      return false;
+    },
+
+    /**
+     * 一轮练习收官：结束战斗并回到地图上的当前知识点。
+     * 复用 closeBattle 的错题本刷新纪律（答错新增/答对销账都是派生数据），
+     * 再叠加两件导航动作：选中该知识点（详情面板展开）+ 相机聚焦。
+     */
+    finishBattleRound() {
+      const { battle } = get();
+      if (battle.phase === "idle") return;
+      const knowledgeId = battle.knowledgeId;
+      const answered = battle.answeredCount;
+      const mode = battle.mode;
+      set({ battle: { ...initialBattle } });
+      if (answered > 0 && mode === "battle") void get().loadWrongBook();
+      if (knowledgeId !== null) {
+        get().selectNode(knowledgeId);
+        get().requestFocus(knowledgeId);
+      }
     },
 
     /**
@@ -556,10 +639,19 @@ export function createMapStore() {
       if (battle.phase !== "answering" && battle.phase !== "error") return;
       const question = battle.questions[battle.currentIndex];
       if (!question || battle.questions.length === 0) return;
-      const nextIndex = (battle.currentIndex + 1) % battle.questions.length;
       const skipped = battle.skippedQuestionIds.includes(question.questionId)
         ? battle.skippedQuestionIds
         : [...battle.skippedQuestionIds, question.questionId];
+      // 末题跳过（battle 模式）：没有下一题可推进，本轮直接收官——
+      // 与 nextBattleQuestion 的末题规则同构，避免「最后一题被跳过后回到第一题」。
+      const isLast = battle.currentIndex + 1 >= battle.questions.length;
+      if (isLast && battle.mode === "battle") {
+        // 先落 skipped 标记再收官，战绩统计不丢失本题信息。
+        set({ battle: { ...battle, skippedQuestionIds: skipped } });
+        get().finishBattleRound();
+        return;
+      }
+      const nextIndex = (battle.currentIndex + 1) % battle.questions.length;
       set({
         battle: {
           ...battle,

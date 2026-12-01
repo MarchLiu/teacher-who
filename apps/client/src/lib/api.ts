@@ -15,6 +15,11 @@ export interface ApiResult<T> {
   data: T | null;
   /** 服务端 error.message（如果有）。 */
   message: string | null;
+  /**
+   * PostgreSQL SQLSTATE（服务端全局错误处理在 5xx payload 顶层透出）。
+   * 有值表示数据库已确定性报错；null 表示非 PG 错误或网络层失败。
+   */
+  pgCode: string | null;
 }
 
 export async function apiFetch<T = unknown>(
@@ -30,7 +35,7 @@ export async function apiFetch<T = unknown>(
       body: init?.body !== undefined ? JSON.stringify(init.body) : undefined,
     });
   } catch {
-    return { ok: false, status: 0, data: null, message: "网络连接失败" };
+    return { ok: false, status: 0, data: null, message: "网络连接失败", pgCode: null };
   }
 
   if (response.status === 401) {
@@ -47,5 +52,9 @@ export async function apiFetch<T = unknown>(
     data !== null && typeof data === "object" && "error" in data
       ? ((data as { error?: { message?: string } }).error?.message ?? null)
       : null;
-  return { ok: response.ok, status: response.status, data: data as T | null, message };
+  const pgCode =
+    data !== null && typeof data === "object" && "pgCode" in data && typeof (data as { pgCode?: unknown }).pgCode === "string"
+      ? (data as { pgCode: string }).pgCode
+      : null;
+  return { ok: response.ok, status: response.status, data: data as T | null, message, pgCode };
 }

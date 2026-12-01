@@ -224,8 +224,8 @@ export function BattleOverlay() {
                   </button>
                 </div>
               ) : (
-                <button type="button" className="primary-button" onClick={nextBattleQuestion}>
-                  {battle.currentIndex + 1 < battle.questions.length ? "下一题 →" : "再来一轮 →"}
+                <button type="button" className="primary-button" onClick={() => void nextBattleQuestion()}>
+                  {battle.currentIndex + 1 < battle.questions.length ? "下一题 →" : "完成本轮，返回地图 ✓"}
                 </button>
               )}
             </div>

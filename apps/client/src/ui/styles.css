@@ -84,6 +84,25 @@ button {
   color: #bae6fd;
 }
 
+/* 深链提示（里程碑 9）：未探索/不存在/无法识别的深链原因——
+   与状态条同族但更醒目（琥珀色），居中置于状态条下方。 */
+.deeplink-notice {
+  position: fixed;
+  top: calc(52px + env(safe-area-inset-top));
+  right: 12px;
+  z-index: 10;
+  max-width: min(72vw, 420px);
+  padding: 8px 12px;
+  border: 1px solid rgb(251 191 36 / 45%);
+  border-radius: 12px;
+  background: rgb(32 24 8 / 88%);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 28%);
+  color: #fde68a;
+  font-size: 13px;
+  line-height: 1.4;
+  backdrop-filter: blur(10px);
+}
+
 .gesture-hint {
   position: fixed;
   left: 12px;
@@ -184,6 +203,11 @@ button {
   background: #31543f;
   box-shadow: none;
   color: #bbf7d0;
+}
+
+.detail-panel__achievement {
+  color: #f5b942;
+  font-size: 16px;
 }
 
 .detail-panel__hint {

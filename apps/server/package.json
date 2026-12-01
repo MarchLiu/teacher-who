@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@fastify/cookie": "^11.1.5",
+    "@fastify/static": "^11.0.0",
     "@fastify/websocket": "^11.0.2",
     "@teacher/shared": "workspace:*",
     "fastify": "^5.1.0",

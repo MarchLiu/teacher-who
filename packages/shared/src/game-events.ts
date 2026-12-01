@@ -52,6 +52,17 @@ export interface GameEventMap {
   "battle:wrong": {
     knowledgePointId: number;
   };
+  /**
+   * 请求相机聚焦到指定知识点（里程碑 9：深链定位与战斗收尾回归）。
+   * 游戏层收到后把该节点平移到屏幕中央（不改变缩放级别——
+   * 学生自己调好的视野倍率是Ta的操作财产，聚焦只动中心点）。
+   * select 为 true 时同时选中该节点（打开详情面板），深链定位用；
+   * 战斗收尾只回焦点不抢选择态。
+   */
+  "map:focus": {
+    knowledgePointId: number;
+    select: boolean;
+  };
 }
 
 export type GameEventName = keyof GameEventMap;

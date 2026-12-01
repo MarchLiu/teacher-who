@@ -17,6 +17,7 @@
  * 学生 A 的探索状态绝不能残留给学生 B（zustand 是内存态，不重置就串号）。
  */
 import { useEffect, useState } from "react";
+import { questionDetailSchema, type BattleQuestion } from "@teacher/shared";
 import { gameBridge } from "../bridge";
 import { GameCanvas } from "../game/GameCanvas";
 import { bindGameBridgeToStore } from "./bindGameBridge";
@@ -29,6 +30,119 @@ import { AdminPanel } from "./AdminPanel";
 import { GraphEditor } from "./GraphEditor";
 import { useMapStore } from "./store";
 import { useAuthStore } from "./auth-store";
+import { apiFetch } from "../lib/api";
+import { parseDeeplink } from "../lib/deeplink";
+
+/**
+ * 深链编排（里程碑 9）：把地址栏的 RESTful URL 落到地图/战斗状态上。
+ *
+ * 时序约束：必须等「身份就绪 + 个人地图加载成功」之后才能解析——
+ * 知识点定位依赖地图节点全集，习题深链依赖战斗状态机空闲。
+ * 返回一次性提示文案（null 表示无需提示）：未探索/不存在/无法识别的
+ * 深链不静默失败，在状态条下方给出明确原因。
+ *
+ * 只处理「进入应用时的那一次」深链；应用内导航（未来若加 history 切换）
+ * 需要监听 popstate——当前入口只有「打开/刷新/分享链接」，pushState 收听
+ * 待真正出现应用内链接组件时再补（避免过度设计）。
+ */
+function useDeeplinkResolution(): string | null {
+  const [notice, setNotice] = useState<string | null>(null);
+  const authStatus = useAuthStore((s) => s.status);
+  const user = useAuthStore((s) => s.user);
+  const mapStatus = useMapStore((s) => s.status);
+
+  // 提示自动消退：深链原因是「入场时的一次性解释」，不是常驻状态。
+  useEffect(() => {
+    if (notice === null) return;
+    const timer = setTimeout(() => setNotice(null), 8000);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
+  useEffect(() => {
+    if (authStatus !== "authenticated" || !user || user.role !== "student") return;
+    if (mapStatus !== "success") return;
+
+    const target = parseDeeplink(window.location.pathname);
+    if (target.kind === "map") return;
+
+    const store = useMapStore.getState();
+
+    if (target.kind === "other") {
+      setNotice(`无法识别的链接：${target.path}——已回到地图`);
+      return;
+    }
+
+    if (target.kind === "knowledge") {
+      const node = store.nodes.find((n) => n.key === target.key);
+      if (!node) {
+        setNotice(`知识点「${target.key}」不在当前图谱中（不存在或已失效）`);
+        return;
+      }
+      if (node.state === "unexplored") {
+        // 迷雾语义优先于深链便利：未探索节点不定位、不打开详情——
+        // 否则深链就成了「透视迷雾」的越权通道。相机聚焦 + 提示概略方位也不给：
+        // 「那里似乎有什么」是战争迷雾体验的最后底线。
+        setNotice(`知识点「${target.key}」尚未探索——先点亮与它相邻的知识点`);
+        return;
+      }
+      store.selectNode(node.id);
+      store.requestFocus(node.id);
+      return;
+    }
+
+    // 习题深链：拉取习题公开轮廓，按权重最高的直接关联知识点开战（单题会话）。
+    if (target.kind === "question") {
+      let cancelled = false;
+      void (async () => {
+        const result = await apiFetch(`/api/questions/${target.questionId}`);
+        if (cancelled) return;
+        if (!result.ok || !result.data) {
+          setNotice(
+            result.status === 404
+              ? `习题 #${target.questionId} 不存在`
+              : `习题加载失败：${result.message ?? "网络异常"}`,
+          );
+          return;
+        }
+        let detail;
+        try {
+          detail = questionDetailSchema.parse(result.data);
+        } catch {
+          setNotice("习题数据异常（契约校验失败）");
+          return;
+        }
+        if (detail.knowledgeLinks.length === 0) {
+          setNotice("该习题未关联任何知识点，无法进入练习");
+          return;
+        }
+        // 语境选择：权重最高的直接关联知识点（与服务端缺省口径一致）。
+        // 未点亮也能进入——与战斗入口「是否限制已点亮节点」的现有口径一致
+        // （最小实现不限制，见 server routes/battle.ts 注释）。
+        const best = detail.knowledgeLinks[0]!;
+        const question: BattleQuestion = {
+          questionId: detail.questionId,
+          key: detail.key,
+          content: detail.content,
+          relevance: best.weight,
+          relevanceSource: "direct",
+        };
+        const started = useMapStore.getState().startBattleWithQuestions(best.knowledgeId, [question]);
+        if (!started) {
+          setNotice("当前有进行中的战斗，无法进入该习题");
+        }
+      })();
+      return () => {
+        cancelled = true;
+      };
+    }
+    return;
+    // 地图加载完成后解析一次即可；节点数据后续变化（探索/战斗）不再重放深链——
+    // 深链是「入场券」，不是持续绑定的路由状态。
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authStatus, user, mapStatus]);
+
+  return notice;
+}
 
 /** 学生视图：里程碑 3-5 的地图主界面 + 用户角标。 */
 function StudentView() {
@@ -39,6 +153,7 @@ function StudentView() {
   const openWrongBook = useMapStore((state) => state.openWrongBook);
   const user = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
+  const deeplinkNotice = useDeeplinkResolution();
 
   useEffect(() => {
     // 桥监听器的安装/卸载与 React 生命周期绑定，避免热更新或重挂载后重复订阅。
@@ -63,6 +178,11 @@ function StudentView() {
       <div className={`status-pill status-pill--${status}`} role="status">
         {statusText}
       </div>
+      {deeplinkNotice && (
+        <div className="deeplink-notice" role="status">
+          {deeplinkNotice}
+        </div>
+      )}
       <div className="user-badge">
         <span className="user-badge__name">{user?.displayName}</span>
         <button type="button" className="link-button" onClick={() => void logout()}>

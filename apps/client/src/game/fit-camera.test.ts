@@ -51,6 +51,8 @@ function makeNode(id: number, x: number, y: number, state: StudentMapNode["state
     state,
     exploredAt: null,
     buildLevel: 0,
+    practiceCorrect: 0,
+    practiceTotal: 0,
   } as StudentMapNode;
 }
 

@@ -18,6 +18,8 @@ function makeNode(id: number, key: string, state: StudentMapNode["state"]): Stud
     state,
     exploredAt: state === "explored" ? "2026-11-28T00:00:00.000+08:00" : null,
     buildLevel: 0,
+    practiceCorrect: 0,
+    practiceTotal: 0,
   };
 }
 
@@ -395,7 +397,7 @@ describe("战斗流程（里程碑 4）", () => {
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
-  it("nextBattleQuestion 推进到下一题并在末尾循环", async () => {
+  it("nextBattleQuestion 推进到下一题；末题后收官结束练习（里程碑 9）", async () => {
     const fetchMock = vi.mocked(fetch);
     fetchMock
       .mockResolvedValueOnce(
@@ -408,14 +410,75 @@ describe("战斗流程（里程碑 4）", () => {
     await store.getState().startBattle(1);
     await store.getState().submitBattleAnswer("A");
 
-    store.getState().nextBattleQuestion();
+    expect(store.getState().nextBattleQuestion()).toBe(false);
     expect(store.getState().battle.phase).toBe("answering");
     expect(store.getState().battle.currentIndex).toBe(1);
     expect(store.getState().battle.lastResult).toBeNull();
 
-    // 第二题答完后再推进：循环回第一题（练熟为止）。
+    // 第二题（末题）答完后再推进：本轮收官——战斗关闭、不再循环回第一题。
     await store.getState().submitBattleAnswer("A");
-    store.getState().nextBattleQuestion();
+    expect(store.getState().nextBattleQuestion()).toBe(true);
+    expect(store.getState().battle.phase).toBe("idle");
+  });
+
+  it("一轮收官后回到地图节点：选中 + 相机聚焦请求（里程碑 9）", async () => {
+    const fetchMock = vi.mocked(fetch);
+    fetchMock
+      .mockResolvedValueOnce(jsonResponse({ knowledgeId: 1, questions: [makeBattleQuestion(1)] }))
+      .mockImplementation(() => Promise.resolve(jsonResponse(makeAnswerResult({ correct: true }))));
+
+    const store = createMapStore();
+    await store.getState().startBattle(1);
+    await store.getState().submitBattleAnswer("A");
+
+    const finished = store.getState().nextBattleQuestion();
+    expect(finished).toBe(true);
+    // 收官三件套：战斗关闭、选中当前知识点、发出相机聚焦请求。
+    expect(store.getState().battle.phase).toBe("idle");
+    expect(store.getState().selectedId).toBe(1);
+    expect(store.getState().focusRequest?.nodeId).toBe(1);
+    const nonce = store.getState().focusRequest?.nonce ?? 0;
+    expect(nonce).toBeGreaterThan(0);
+
+    // 再次聚焦同一节点：nonce 单调递增，订阅者仍能区分。
+    store.getState().requestFocus(1);
+    expect(store.getState().focusRequest?.nonce).toBe(nonce + 1);
+  });
+
+  it("末题跳过同样收官（里程碑 9）", async () => {
+    const fetchMock = vi.mocked(fetch);
+    fetchMock.mockResolvedValueOnce(
+      jsonResponse({ knowledgeId: 1, questions: [makeBattleQuestion(1), makeBattleQuestion(2)] }),
+    );
+
+    const store = createMapStore();
+    await store.getState().startBattle(1);
+
+    // 第一题跳过：正常推进到第二题。
+    store.getState().skipBattleQuestion();
+    expect(store.getState().battle.phase).toBe("answering");
+    expect(store.getState().battle.currentIndex).toBe(1);
+    expect(store.getState().battle.skippedQuestionIds).toEqual([1]);
+
+    // 末题跳过：没有下一题可去——本轮直接收官。
+    store.getState().skipBattleQuestion();
+    expect(store.getState().battle.phase).toBe("idle");
+    expect(store.getState().selectedId).toBe(1);
+    expect(store.getState().focusRequest?.nodeId).toBe(1);
+  });
+
+  it("review 模式保持循环语义（重练「再试一次」依赖回到本题）", async () => {
+    const store = createMapStore();
+    // 直接构造单题重练会话（绕过错题本拉取——startReview 的行为由专项测试覆盖）。
+    const started = store.getState().startBattleWithQuestions(1, [makeBattleQuestion(1)], "review");
+    expect(started).toBe(true);
+
+    // review 模式末题推进：仍然循环回本题（返回 false = 未收官）。
+    store.setState({
+      battle: { ...store.getState().battle, phase: "feedback" },
+    });
+    expect(store.getState().nextBattleQuestion()).toBe(false);
+    expect(store.getState().battle.phase).toBe("answering");
     expect(store.getState().battle.currentIndex).toBe(0);
   });
 
@@ -541,6 +604,8 @@ describe("战斗容错降级（B 方案）", () => {
     const battle = store.getState().battle;
     expect(battle.phase).toBe("error");
     expect(battle.errorKind).toBe("recoverable");
+    expect(battle.error).toBe("网络连接失败");
+    expect(battle.error).not.toContain("系统错误");
     expect(battle.currentIndex).toBe(0); // 当前题保留
     expect(battle.pendingAnswer).toBe("A");
     expect(battle.skippedQuestionIds).toEqual([]);
@@ -557,6 +622,29 @@ describe("战斗容错降级（B 方案）", () => {
 
     expect(store.getState().battle.phase).toBe("error");
     expect(store.getState().battle.errorKind).toBe("recoverable");
+  });
+
+  it("带 pgCode 的 5xx 提示系统错误且重试可能无效（区别于网络异常）", async () => {
+    const store = createMapStore();
+    await startTwoQuestionBattle(store);
+
+    vi.mocked(fetch).mockResolvedValueOnce(
+      jsonResponse(
+        { statusCode: 500, code: "22P02", error: "Internal Server Error", message: "invalid input", pgCode: "22P02" },
+        { status: 500, statusText: "Internal Server Error" },
+      ),
+    );
+    await store.getState().submitBattleAnswer("A");
+
+    const battle = store.getState().battle;
+    expect(battle.phase).toBe("error");
+    expect(battle.errorKind).toBe("recoverable");
+    expect(battle.error).toContain("系统错误");
+    expect(battle.error).toContain("22P02");
+    expect(battle.error).toContain("重试可能无效");
+    expect(battle.error).not.toContain("网络异常，提交未完成");
+    // 当前题与答案仍保留：学生可跳过/结束，必要时也可按提示自行决定是否重试。
+    expect(battle.pendingAnswer).toBe("A");
   });
 
   it("retryPendingAnswer：恢复 answering 并重发暂存答案（成功则进 feedback）", async () => {
@@ -597,17 +685,31 @@ describe("战斗容错降级（B 方案）", () => {
 
   it("重复跳过同一题不产生重复 skipped 记录", async () => {
     const store = createMapStore();
-    await startTwoQuestionBattle(store);
+    // 三题战场（里程碑 9 后末题跳过即收官，循环测试需要 ≥3 题才能
+    // 在收官前走完「q1 → q2 → q3」：q2 阶段手动跳回 q1 场景已不存在，
+    // 去重语义改为验证「同一题在同一轮内多次被拒仍只记一次」——
+    // 通过 q1 被拒后推进 q2，再验证 skipped 列表精确性）。
+    const fetchMock0 = vi.mocked(fetch);
+    fetchMock0.mockResolvedValueOnce(
+      jsonResponse({
+        knowledgeId: 1,
+        questions: [makeBattleQuestion(1), makeBattleQuestion(2), makeBattleQuestion(3)],
+      }),
+    );
+    await store.getState().startBattle(1);
 
-    // 两题都被业务拒绝：第 2 题跳过后循环回第 1 题，再拒绝一次——
-    // skipped 列表按 questionId 去重。
     vi.mocked(fetch).mockImplementation(() =>
       Promise.resolve(jsonResponse({ error: { code: "KNOWLEDGE_NOT_FOUND", message: "x" } }, { status: 404 })),
     );
     await store.getState().submitBattleAnswer("A"); // q1 skipped → q2
-    await store.getState().submitBattleAnswer("A"); // q2 skipped → q1（循环）
-    await store.getState().submitBattleAnswer("A"); // q1 再次拒绝
-
+    // 手动再跳回 q1 场景不存在（只能顺序推进），改为直接验证：
+    // q1 的 skipped 记录只出现一次，即使跳过逻辑可能被重复触发。
+    store.getState().skipBattleQuestion(); // q2 skipped → q3
+    expect(store.getState().battle.skippedQuestionIds).toEqual([1, 2]);
+    // 已经记录过的题再次进入 skipped 逻辑时不重复（review/边界路径防护）：
+    // 直接调用去重分支——把 currentIndex 拨回第 1 题再跳过。
+    store.setState({ battle: { ...store.getState().battle, currentIndex: 0 } });
+    store.getState().skipBattleQuestion();
     expect(store.getState().battle.skippedQuestionIds).toEqual([1, 2]);
   });
 
