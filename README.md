@@ -76,6 +76,52 @@ pnpm import:map         # 知识地图幂等导入（documents/knowledge-map-dra
 pnpm import:questions   # 习题幂等导入（db/questions-gaokao-starter.json）+ 自动重算相关度
 ```
 
+## 数据更新方式（图谱 / 讲解正文 / 习题）
+
+三类种子数据都以**仓库内 JSON 文件为准**，数据库是它的导入结果。
+核心原则：**改内容先改 JSON，再跑导入脚本**；不要直接在数据库里改业务内容，
+否则下次导入会把手工改动覆盖掉，DB 与 JSON 也会逐渐漂移失同步。
+
+### 数据来源文件
+
+| 数据 | 来源文件 | 导入命令 |
+|---|---|---|
+| 知识图谱（节点 + 边） | `documents/knowledge-map-draft.json` | `pnpm import:map` |
+| 知识点讲解正文 | `documents/knowledge-content-draft.json` | `pnpm import:content` |
+| 习题 | `db/questions-gaokao-starter.json` | `pnpm import:questions` |
+
+### 日常更新流程
+
+1. 编辑对应的 JSON 文件（改节点/边/权重，改正文，改题目）；
+2. 跑对应的导入命令。三个脚本都是**幂等 upsert**：重复执行只把差异写进库，
+   不会产生重复数据，可以安全地反复跑；
+3. 注意 `import:map` 对**草案中已删除的节点/边不自动删除**（防教师误删），
+   只在输出中逐条报告，需要人工确认后手工清理；
+4. `import:questions` 完成后会自动重算物化相关度表；图谱结构变化时
+   `import:map` 每次导入 version +1，相关度按 `graph_version` 失效重算。
+
+### 首次部署的完整灌数顺序
+
+```bash
+export DATABASE_URL="postgres://user@host:5432/who"   # 按你的场景改
+pnpm migrate            # 1. 建表（只执行迁移，永不 push/自动同步）
+pnpm import:map         # 2. 知识图谱（会自动连带导入正文，第 3 步用于后续正文修订）
+pnpm import:content     # 3. 讲解正文
+pnpm import:questions   # 4. 习题 + 自动重算相关度
+pnpm seed:users         # 5. 初始账号（教师/学生用户）
+```
+
+### 讲解正文的审核状态
+
+每篇正文带 `review_status`（`approved` / `pending`）：
+
+- 学生端**始终可见**所有已入库正文——审核是质量背书，不是上线闸门；
+- `pending`（待审核）且来源为 AI 生成的正文，学生端会显示「待审核」角标；
+- 教师在审核界面通过后变为 `approved`，角标消失。
+
+因此修订正文的工作流同样是：改 `documents/knowledge-content-draft.json` →
+`pnpm import:content` →（如需）教师在审核界面确认状态。
+
 ## 启动后端开发服务
 
 ```bash
